@@ -1,6 +1,6 @@
 # Third-party notices
 
-`vidpipe` adapts ideas, rules and short text from two open source projects. No
+`vidpipe` adapts ideas, rules and short text from three open source projects and talks to one more over its API. No
 code was copied verbatim; the pieces below were rewritten for this pipeline
 (standard-library Python, finance-specific rules). Their licenses are kept here
 as their terms require.
@@ -34,3 +34,22 @@ Used in, with these changes:
 | `routines/produce.md` | 9:16 safe-zone numbers from `planning/safe_zone.py` | Stated as render and QA rules instead of code constants |
 
 reels-af ships no NOTICE file.
+
+## be-ambitious
+
+- Source: https://github.com/robonuggets/be-ambitious (fork: kkrobea7-max/be-ambitious), based on Felix Rieseberg's article "How to be more ambitious: a tutorial for humans with models"
+- Copyright (c) 2026 RoboNuggets
+- License: MIT, full text in [`LICENSE-be-ambitious-MIT.txt`](LICENSE-be-ambitious-MIT.txt)
+
+| vidpipe file | What was adapted |
+| --- | --- |
+| `routines/produce.md` step 3d | Goal beyond the goal, the outside-judge rule, "do what the expert does" crew (fact-checker, skeptic, editor), a hard target reported honestly |
+| `routines/weekly-review.md` step 4 | Challenge a belief from the raw data |
+| `vidpipe/calc.py` | Exists as the outside judge for worked numbers (new code) |
+
+## VoiceStudio
+
+- Source: https://github.com/debpalash/VoiceStudio (fork: kkrobea7-max/voicestudio)
+- License: AGPL-3.0
+
+No VoiceStudio code is included. `vidpipe/voice.py` is new code that calls the VoiceStudio app's documented OpenAI-compatible HTTP API (`/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/audio/voices`) on the owner's own computer.

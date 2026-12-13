@@ -8,7 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import buffer, compliance, ideas, probe, publish, report, review, scriptlint, youtube
+from . import buffer, calc, compliance, ideas, probe, publish, report, review, scriptlint, voice, youtube
 from .config import SECRET_KEYS, Config, MissingSecret, env_file_path, write_env_value
 from .jobs import STATUSES, Queue
 
@@ -114,12 +114,67 @@ def cmd_reject(cfg, args):
     print(f"rejected {job.id}")
 
 
+def cmd_voice(cfg, args):
+    job = _queue(cfg).get(args.job)
+    if job.status not in ("approved", "rendered") and not args.force:
+        print(f"{job.id} is {job.status}; voice the script after it is approved (or pass --force)", file=sys.stderr)
+        return 1
+    engine = voice.settings(cfg).get("engine", "voicestudio")
+    if engine != "voicestudio":
+        print(f"voice.engine is {engine!r}: the stickman skill makes the narration while rendering")
+        return 0
+    try:
+        rec = voice.make_narration(cfg, job, verify=False if args.no_verify else None)
+    except voice.VoiceError as err:
+        print(str(err), file=sys.stderr)
+        return 3
+    limit = float(voice.settings(cfg).get("verify", {}).get("max_word_error", 0.08))
+    print(f"{job.id}:")
+    print(voice.format_record(rec, limit))
+    return 0 if rec.get("verified", True) else 4
+
+
+def cmd_voices(cfg, args):
+    try:
+        items = voice.list_voices(cfg)
+    except voice.VoiceError as err:
+        print(str(err), file=sys.stderr)
+        return 3
+    for v in items:
+        if v.get("type") == "profile":
+            name_ok = "" if v.get("addressable_by_name") else "  (name is not unique: use the id)"
+            print(f"{v['voice_id']:38} {v.get('name', '')}  [{v.get('language') or '-'}]{name_ok}")
+    print("Set voice.voicestudio.voice in config.json to one of these names or ids.")
+
+
+def cmd_calc(cfg, args):
+    kind = args.kind
+    if kind == "grow":
+        res = calc.future_value(args.monthly, args.rate, args.years, args.lump,
+                                periods_per_year=1 if args.yearly else 12)
+    elif kind == "loan":
+        res = calc.loan_payment(args.amount, args.rate, args.years)
+    elif kind == "payoff":
+        res = calc.payoff(args.amount, args.rate, args.payment)
+    elif kind == "inflation":
+        res = calc.real_value(args.amount, args.rate, args.years)
+    else:
+        res = calc.rule_of_72(args.rate)
+    print(res["line"])
+    if args.job:
+        path = calc.record(_queue(cfg).get(args.job), res["line"])
+        print(f"recorded in {path}")
+
+
 def cmd_attach(cfg, args):
     q = _queue(cfg)
     job = q.get(args.job)
     if job.status not in ("approved", "rendered", "checked"):
         print(f"{job.id} is {job.status}; approve the script before attaching a render", file=sys.stderr)
         return 1
+    if voice.is_stale(job):
+        print("warning: script.md changed after narration.wav was made; rerun `vidpipe voice` and re-render",
+              file=sys.stderr)
     path = q.attach_video(job, Path(args.video), copy=not args.no_copy)
     job.set_status("rendered")
     print(f"{job.id}: rendered -> {path}")
@@ -201,6 +256,24 @@ def cmd_doctor(cfg, args):
     for name, keys in needs.items():
         missing = [k for k in keys if not cfg.secret(k)]
         print(f"{name:18} {'ready' if not missing else 'missing ' + ', '.join(missing)}")
+    print(f"{'voice':18} {_voice_status(cfg)}")
+
+
+def _voice_status(cfg) -> str:
+    vs = voice.settings(cfg)
+    if vs.get("engine", "voicestudio") != "voicestudio":
+        return f"engine {vs.get('engine')!r} (the stickman skill makes the speech)"
+    try:
+        items = voice.list_voices(cfg, timeout=3)
+    except voice.VoiceError:
+        return "VoiceStudio not running at " + voice._base(cfg) + " (open the app before rendering)"
+    want = (vs.get("voicestudio", {}) or {}).get("voice") or ""
+    if not want:
+        return "VoiceStudio ready, using its default voice (set voice.voicestudio.voice to your cloned voice)"
+    key = want.strip().lower()
+    found = any(v.get("voice_id") == want or (v.get("type") == "profile" and (v.get("name") or "").strip().lower() == key)
+                for v in items)
+    return f"VoiceStudio ready, voice {want!r} " + ("found" if found else "NOT FOUND (run: python3 -m vidpipe voices)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -244,6 +317,27 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("job")
     s.add_argument("--note")
     s.set_defaults(fn=cmd_reject)
+
+    s = sub.add_parser("voice", help="narrate an approved job with VoiceStudio and read the take back")
+    s.add_argument("job")
+    s.add_argument("--no-verify", action="store_true", help="skip the read-back transcription")
+    s.add_argument("--force", action="store_true", help="voice a job that is not approved yet")
+    s.set_defaults(fn=cmd_voice)
+
+    s = sub.add_parser("voices", help="list your VoiceStudio voice profiles")
+    s.set_defaults(fn=cmd_voices)
+
+    s = sub.add_parser("calc", help="check a worked money number (grow, loan, payoff, inflation, double)")
+    s.add_argument("kind", choices=["grow", "loan", "payoff", "inflation", "double"])
+    s.add_argument("--rate", type=float, required=True, help="yearly %% (inflation %% for 'inflation')")
+    s.add_argument("--years", type=float, default=0)
+    s.add_argument("--monthly", type=float, default=0, help="grow: amount added each month")
+    s.add_argument("--lump", type=float, default=0, help="grow: amount invested up front")
+    s.add_argument("--yearly", action="store_true", help="grow: compound once a year instead of monthly")
+    s.add_argument("--amount", type=float, default=0, help="loan principal, card balance, or future amount")
+    s.add_argument("--payment", type=float, default=0, help="payoff: monthly payment")
+    s.add_argument("--job", help="also record the line in that job's math.md")
+    s.set_defaults(fn=cmd_calc)
 
     s = sub.add_parser("attach", help="attach the rendered MP4 to an approved job")
     s.add_argument("job")

@@ -1,7 +1,7 @@
 # Daily producer routine (for Claude Code)
 
 Paste this into Claude Code from the repository root, or save it as a scheduled task.
-It needs two skills installed: **directing-stickman-videos** (this repo) and **watch** (claude-video).
+It needs two skills installed: **directing-stickman-videos** (this repo) and **watch** (claude-video), plus the **VoiceStudio** app open on the same computer for narration (see the README). The **be-ambitious** skill is optional; step 3d already follows it.
 Run every command from the `pipeline/` folder.
 
 ---
@@ -58,6 +58,24 @@ Lay out `script.md` like this, so `vidpipe` can find the spoken words:
 - <where each number comes from>
 ```
 
+**d. Raise the bar (be-ambitious).** The goal beyond the goal is a viewer who trusts this channel enough to follow it, so one wrong number costs more than one weak hook. Run three real checks on the winner. Each one does the expert's job, not their voice:
+
+1. **Fact-checker.** Open the primary source for every number. Recompute every worked number with the calculator, never your own arithmetic, and record it on the job:
+
+   ```bash
+   python3 -m vidpipe calc grow --monthly 200 --rate 7 --years 30 --job <job>
+   python3 -m vidpipe calc loan --amount 300000 --rate 6.5 --years 30 --job <job>
+   python3 -m vidpipe calc payoff --amount 5000 --rate 22 --payment 150 --job <job>
+   python3 -m vidpipe calc inflation --amount 1000000 --rate 3 --years 30 --job <job>
+   python3 -m vidpipe calc double --rate 8 --job <job>
+   ```
+
+   If the calculator disagrees with the script, the script changes. If no calculator kind fits, put the formula and the source table under `## Sources`.
+2. **Skeptic** (what a short seller does before betting against a claim). Find the strongest way a viewer could act on this script and lose money: fees, taxes, inflation, a historical average sold as a promise, sequence of returns. If it changes the takeaway, add one plain clause ("before fees", "a long-run average, not a promise"). When a big future number could mislead, check it in today's dollars with `calc inflation`.
+3. **Editor.** Read the narration aloud at speaking pace. Cut every word that doesn't move tease, reveal or payoff, until the retention lint shows no length or long-sentence notes.
+
+Hard target: compliance clean, retention 85 or more, and every spoken number listed in `math.md` (the review digest shows them to the owner). Report the real score. A missed target with honest numbers is fine; a faked one is not.
+
 Then set the metadata (this marks the job `scripted`, runs the compliance check and prints a retention lint score):
 
 ```bash
@@ -69,9 +87,21 @@ Fix every compliance ERROR and rerun `meta` until it says clean or only shows wa
 
 **Stop here.** Run `python3 -m vidpipe review` and give the owner the digest path (`work/review/<date>.md`) and, for each job, its hook, title and score. They approve with `python3 -m vidpipe approve <job>`, or tell you "approve <job>". Only approve on their word.
 
-## 4. Render (stickman skill)
+## 4. Voice, then render (VoiceStudio + stickman skill)
 
-For each `approved` job, use the **directing-stickman-videos** skill, Code Engine style **B9**, native **9:16**, English, narration from `script.md`, the configured voice (Kokoro by default), captions, music and sound on. Keep the project folder outside the installed skill, for example `pipeline/work/renders/<job>/`.
+**a. Voice the approved script** with the owner's VoiceStudio voice (free, local):
+
+```bash
+python3 -m vidpipe voice <job>
+```
+
+It writes `narration.wav` (the exact approved words), reads the take back with VoiceStudio's local Whisper and writes `narration.words.json` (word timings).
+
+- **Exit 0:** the take matches the script. Use it.
+- **Exit 4:** the read-back found differences, printed as `script '...' -> heard '...'`. Usually a number read the wrong way. Spell that number the way it should be spoken in `script.md` (same words, for example "two hundred forty-four thousand dollars"), then rerun. If the difference is only the transcriber, note it in QA and use the take.
+- **Exit 3:** VoiceStudio isn't running. If `voice.voicestudio.voice` names the owner's cloned voice, don't swap in another voice for this series: leave the job `approved` and tell the owner to open VoiceStudio. If no voice is set, or `voice.engine` is `skill`, let the stickman skill make the speech (Kokoro).
+
+**b. Render.** Use the **directing-stickman-videos** skill, Code Engine style **B9**, native **9:16**, English, captions, music and sound on. When `narration.wav` exists, copy it into the render project as its voice track (`voice.path`) and do not generate speech again; it is the owner's authorized voice, and the B9 rules honor an explicit voice choice. Build the word-burst captions from `narration.words.json`, so they land on the spoken words. Without it, use narration from `script.md` and the configured skill voice. Keep the project folder outside the installed skill, for example `pipeline/work/renders/<job>/`.
 
 - First video of a new series: follow the skill's 20-second preview step and get the owner's OK on the look.
 - After that, reuse the approved style and voice; do not ask again for each video.
@@ -86,7 +116,7 @@ python3 -m vidpipe attach <job> <path/to/final.mp4>
 
 ## 5. Check the render (watch skill)
 
-Use the **watch** skill with `--engine local` on the job's `final.mp4` and check: the hook is visible and spoken in the first 2 seconds, captions are readable on a phone and inside the safe zone from step 4, the last line echoes the hook, the narration matches `script.md`, the worked number is correct, and nothing breaks the rules in step 3. Then:
+Use the **watch** skill with `--engine local` on the job's `final.mp4` and check: the hook is visible and spoken in the first 2 seconds, the voice is the one in `job.json` `narration.voice`, captions are readable on a phone and inside the safe zone from step 4, the last line echoes the hook, the narration matches `script.md`, the worked number is correct, and nothing breaks the rules in step 3. Then:
 
 ```bash
 python3 -m vidpipe qa <job> --pass --notes "<what you checked>"   # also runs an ffprobe 9:16 / length / audio check

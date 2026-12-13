@@ -3,7 +3,7 @@
 A near-automatic loop that finds what is working in finance short video, has Claude Code script and render new videos with the stickman skill, and posts them to **YouTube Shorts, Instagram Reels and TikTok**. Free by default. The only human step is approving scripts.
 
 ```
-ideas  ->  study (watch)  ->  hunt angles + script  ->  review digest  ->  YOU APPROVE  ->  render (stickman B9)  ->  QA (watch + ffprobe)  ->  publish  ->  weekly report
+ideas  ->  study (watch)  ->  hunt angles + script + raise the bar  ->  review digest  ->  YOU APPROVE  ->  voice (VoiceStudio)  ->  render (stickman B9)  ->  QA (watch + ffprobe)  ->  publish  ->  weekly report
 ```
 
 `vidpipe` itself is stdlib-only Python 3.10+. It keeps the queue, finds ideas, checks finance compliance, posts and reports. Claude Code does the creative steps by following [`routines/produce.md`](routines/produce.md).
@@ -15,7 +15,8 @@ ideas  ->  study (watch)  ->  hunt angles + script  ->  review digest  ->  YOU A
 | Trend research | YouTube Data API key | ~6 search calls a day of the 100 free |
 | Money topics people discuss | Reddit, Google Trends, RSS | Free, no key; on by default (`ideas.trends`) |
 | Scripts, render, QA | Your Claude Code plan | Stickman B9 draws in code: no image or video API |
-| Voice | Kokoro (local, open source) | Or Gemini TTS free tier; ElevenLabs Starter is $6/mo |
+| Voice | VoiceStudio (local, open source, your cloned voice) | Runs on your computer, no key. Kokoro through the stickman skill if you'd rather not use VoiceStudio |
+| Number checks | `vidpipe calc` | Built in |
 | YouTube posting | YouTube Data API | 100 uploads a day free |
 | Instagram posting | Instagram Graph API | 25 posts per 24 hours per account |
 | TikTok posting | Buffer Free plan + API key | Buffer posts publicly; TikTok's own API is private-only until an app audit |
@@ -45,7 +46,8 @@ BUFFER_TIKTOK_CHANNEL_ID=...
 1. **YouTube:** in Google Cloud Console create a project, enable *YouTube Data API v3*, create an API key and an OAuth client of type *Desktop app*. On the OAuth consent screen, set the app to **In production** (unverified is fine for your own channel); apps left in *Testing* get refresh tokens that expire after 7 days. Then run `python3 -m vidpipe auth youtube` on your own computer.
 2. **Instagram:** switch the account to Professional (Creator or Business) and link it to a Facebook Page. In Meta for Developers create an app with *Instagram API with Facebook Login for Business*, grant `instagram_basic` and `instagram_content_publish`, and generate a long-lived token. Long-lived tokens last about 60 days; refresh them before they expire.
 3. **TikTok via Buffer:** on Buffer's Free plan, connect your TikTok account (YouTube and Instagram don't need to be in Buffer, because vidpipe posts to them directly). Create an API key, then run `python3 -m vidpipe buffer-channels` and copy the org and TikTok channel IDs.
-4. **Skills:** install the stickman skill (this repo) and the watch skill (claude-video) in Claude Code.
+4. **Skills:** install the stickman skill (this repo) and the watch skill (claude-video) in Claude Code. Optional: the be-ambitious skill (`git clone https://github.com/kkrobea7-max/be-ambitious ~/.claude/skills/be-ambitious`); the producer routine already follows it.
+5. **Voice (VoiceStudio):** install [VoiceStudio](https://github.com/debpalash/VoiceStudio) (fork: kkrobea7-max/voicestudio) and let its first-run setup finish. Clone your voice from a clean recording of yourself into a voice profile, then run `python3 -m vidpipe voices` and put that profile's name in `config.json` under `voice.voicestudio.voice`. Leave the app open when Claude renders. VoiceStudio answers on `http://localhost:3900` with no key; only if it runs on another computer, set `voice.voicestudio.base_url` and `OMNIVOICE_API_KEY`.
 
 ## Daily use
 
@@ -75,6 +77,9 @@ Example crontab (times are your local time; finance content tends to do well aro
 | `check <job>` | Finance compliance check plus the retention lint |
 | `review` | Writes the approval digest `work/review/<date>.md`: every scripted job with hook, title, caption, compliance result, retention score and narration, blocked jobs first, then best score first |
 | `approve <job> [--force]` / `reject <job>` | The human gate. Compliance errors block approval unless `--force` |
+| `voice <job> [--no-verify]` | Narrates an approved job with VoiceStudio: `narration.wav`, a read-back word check and `narration.words.json` word timings. Exit 4 when the take doesn't match the script, 3 when VoiceStudio isn't running |
+| `voices` | Lists your VoiceStudio voice profiles |
+| `calc grow\|loan\|payoff\|inflation\|double ... [--job J]` | Recomputes a worked money number; `--job` records it in the job's `math.md`, which the review digest shows |
 | `attach <job> <mp4>` | Attaches the render, job becomes `rendered` |
 | `qa <job> --pass/--fail --notes` | Records QA; `--pass` also checks 9:16, 5 to 180 s and audio with ffprobe |
 | `publish [--dry-run] [--only youtube,instagram,tiktok] [--job J]` | Posts `checked` jobs within each platform's `daily_cap` |
@@ -84,6 +89,16 @@ Example crontab (times are your local time; finance content tends to do well aro
 ## Finance guardrails
 
 `vidpipe check` blocks guaranteed-return claims, "risk-free" (except the risk-free rate), get-rich-quick lines, buy/sell calls on a stock, ticker or coin, and "100x" pumps. It warns on income claims, absolute claims, tax-avoidance tips and referral pitches. Every post gets the configured disclaimer. It is a safety net, not legal review.
+
+## Narration (VoiceStudio)
+
+`vidpipe voice <job>` sends the approved `## Narration` text to your local VoiceStudio (`POST /v1/audio/speech`, your cloned voice profile) and saves `narration.wav`. It then transcribes the take with VoiceStudio's own local Whisper and compares it with the script. Over 8% word error (`voice.verify.max_word_error`) usually means a number was read wrong or a line was dropped, so it stops before a bad take gets rendered. The word timings go to `narration.words.json` so captions land on the spoken words. The render uses this file as its voice track instead of making speech again. `attach` warns when the script changed after the take was made.
+
+A cloned voice is synthetic media, so vidpipe ticks YouTube's "altered or synthetic content" box for those uploads (`voice.disclose_synthetic`, on by default). Instagram and TikTok have their own AI labels in their apps; vidpipe can't set them through their posting APIs.
+
+## Raise the bar (be-ambitious)
+
+The producer routine's step 3d applies the [be-ambitious](https://github.com/kkrobea7-max/be-ambitious) skill to every script. The goal beyond the goal is a viewer who trusts the channel, so each script gets three real checks: a fact-checker recomputes every worked number with `vidpipe calc` (an outside check, never the writer's own arithmetic), a skeptic looks for the way a viewer could lose money acting on it, and an editor cuts to the beat. The target is compliance clean, retention 85+ and every spoken number in `math.md`. The weekly review tests one `insights.md` rule against the numbers each week and drops the ones that don't hold.
 
 ## Retention lint
 
@@ -101,7 +116,7 @@ Headlines that would fail the finance compliance check are dropped. Each source 
 
 ## Credits
 
-The trend sources, retry, retention lint, angle hunt and safe-zone rules adapt ideas from [Verticals v3](https://github.com/rushindrasinha/youtube-shorts-pipeline) (MIT) and [reels-af](https://github.com/Agent-Field/reels-af) (Apache-2.0). See [`third_party/NOTICE.md`](third_party/NOTICE.md).
+The trend sources, retry, retention lint, angle hunt and safe-zone rules adapt ideas from [Verticals v3](https://github.com/rushindrasinha/youtube-shorts-pipeline) (MIT) and [reels-af](https://github.com/Agent-Field/reels-af) (Apache-2.0). Step 3d and the weekly belief test follow [be-ambitious](https://github.com/robonuggets/be-ambitious) (MIT), from Felix Rieseberg's article on ambition with models. Narration comes from [VoiceStudio](https://github.com/debpalash/VoiceStudio) (AGPL-3.0), used as a separate app over its local API. See [`third_party/NOTICE.md`](third_party/NOTICE.md).
 
 ## Tests
 
