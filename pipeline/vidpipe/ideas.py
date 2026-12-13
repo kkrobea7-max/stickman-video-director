@@ -2,8 +2,11 @@
 
 With ``YOUTUBE_API_KEY`` set, it searches recent Shorts for each keyword, pulls
 their stats and ranks them by view velocity (views per hour since upload, with a
-small engagement bonus). Without a key, or when results are thin, it falls back
-to the evergreen topics in ``finance_seeds.json``.
+small engagement bonus). It also pulls money topics people are discussing right
+now from free, keyless trend sources (Reddit, Google Trends, RSS; see
+``trends.py``) and reserves ``ideas.trends.jobs_per_run`` slots for them.
+When results are thin, it falls back to the evergreen topics in
+``finance_seeds.json``.
 
 Quota: each keyword costs one ``search.list`` call (its own 100-calls-a-day
 bucket) plus one ``videos.list`` call (1 unit of the 10,000 daily units).
@@ -17,7 +20,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from . import http
+from . import http, trends
 from .jobs import Queue, slugify
 
 API = "https://www.googleapis.com/youtube/v3"
@@ -109,18 +112,49 @@ def find_ideas(cfg, queue: Queue, *, limit: int | None = None, use_api: bool = T
                 errors.append(f"{kw}: {err}")
         ranked.sort(key=lambda x: x["score"], reverse=True)
 
+    trending: list[dict] = []
+    if use_api:  # --no-api means no network at all
+        trending, trend_errors = trends.collect(cfg, now)
+        errors += trend_errors
+
     known_refs = queue.known_reference_ids()
     known_topics = queue.known_topics()
     created = []
-    for item in ranked:
-        if len(created) >= limit:
-            break
+
+    def add_video(item) -> bool:
         if item["video_id"] in known_refs:
-            continue
-        job = queue.create(item["title"], source="youtube-trending", references=[item],
+            return False
+        job = queue.create(item["title"], source="youtube-trending", references=[{"kind": "youtube", **item}],
                            niche=cfg["niche"], style=cfg["style"])
         known_refs.add(item["video_id"])
         created.append(job)
+        return True
+
+    def add_trend(item) -> bool:
+        if item["ref_id"] in known_refs or slugify(item["title"]) in known_topics:
+            return False
+        job = queue.create(item["title"], source=item["kind"], references=[item],
+                           niche=cfg["niche"], style=cfg["style"])
+        known_refs.add(item["ref_id"])
+        known_topics.add(slugify(item["title"]))
+        created.append(job)
+        return True
+
+    # Reserve a few slots for what people are talking about, the rest for what is getting views.
+    trend_slots = min(int(cfg["ideas"].get("trends", {}).get("jobs_per_run", 0)), limit) if trending else 0
+    video_iter, trend_iter = iter(ranked), iter(trending)
+    for it in video_iter:
+        if len(created) >= limit - trend_slots:
+            break
+        add_video(it)
+    for it in trend_iter:
+        if len(created) >= limit:
+            break
+        add_trend(it)
+    for it in video_iter:  # top up from whatever is left
+        if len(created) >= limit:
+            break
+        add_video(it)
 
     if len(created) < limit:
         seeds = load_seeds()
@@ -134,7 +168,8 @@ def find_ideas(cfg, queue: Queue, *, limit: int | None = None, use_api: bool = T
             known_topics.add(slugify(topic))
             created.append(job)
 
-    return {"created": [j.id for j in created], "ranked": ranked, "errors": errors, "used_api": bool(api_key)}
+    return {"created": [j.id for j in created], "ranked": ranked, "trending": trending, "errors": errors,
+            "used_api": bool(api_key)}
 
 
 def write_report(result: dict, workdir: Path, now: datetime | None = None) -> Path:
@@ -150,6 +185,16 @@ def write_report(result: dict, workdir: Path, now: datetime | None = None) -> Pa
             lines.append(f"| {it['score']:.0f} | {it['views']:,} | {it['seconds']} | [{title}]({it['url']}) | {it['channel']} |")
     else:
         lines.append("No YouTube results (no API key, or nothing matched). Used evergreen seed topics.")
+    trending = result.get("trending") or []
+    if trending:
+        lines += ["", "## Money topics people are talking about", "",
+                  "| Score | Source | Topic | Signal |", "| --- | --- | --- | --- |"]
+        for it in trending[:20]:
+            title = it["title"].replace("|", "/")
+            signal = (f"{it['upvotes']:,} upvotes, {it['comments']:,} comments" if it["kind"] == "reddit"
+                      else it.get("traffic") or "")
+            link = f"[{title}]({it['url']})" if it.get("url") else title
+            lines.append(f"| {it['score']:.0f} | {it['source']} | {link} | {signal} |")
     lines += ["", "New jobs: " + (", ".join(result["created"]) or "none")]
     if result["errors"]:
         lines += ["", "Errors:"] + [f"- {e}" for e in result["errors"]]

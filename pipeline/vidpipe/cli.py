@@ -8,7 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import buffer, compliance, ideas, probe, publish, report, youtube
+from . import buffer, compliance, ideas, probe, publish, report, review, scriptlint, youtube
 from .config import SECRET_KEYS, Config, MissingSecret, env_file_path, write_env_value
 from .jobs import STATUSES, Queue
 
@@ -21,7 +21,11 @@ def cmd_ideas(cfg, args):
     q = _queue(cfg)
     result = ideas.find_ideas(cfg, q, limit=args.limit, use_api=not args.no_api)
     path = ideas.write_report(result, cfg.workdir)
-    src = "YouTube trending + seeds" if result["used_api"] else "seed topics (no YOUTUBE_API_KEY)"
+    if args.no_api:
+        src = "seed topics only (--no-api)"
+    else:
+        src = ("YouTube trending" if result["used_api"] else "no YOUTUBE_API_KEY") + \
+              f", {len(result['trending'])} trend topic(s), seeds"
     print(f"{len(result['created'])} new idea job(s) from {src}. Report: {path}")
     for jid in result["created"]:
         print("  " + jid)
@@ -62,13 +66,32 @@ def cmd_meta(cfg, args):
     findings = compliance.check_job(job, cfg.get("disclaimer", ""))
     print(f"{job.id}: {job.status}")
     print(compliance.format_findings(findings))
+    _print_lint(cfg, job)
+
+
+def _print_lint(cfg, job):
+    if job.path("script.md").exists():
+        result = scriptlint.lint(job.path("script.md").read_text(encoding="utf-8"), cfg.get("script"))
+        print(scriptlint.format_result(result))
 
 
 def cmd_check(cfg, args):
     job = _queue(cfg).get(args.job)
     findings = compliance.check_job(job, cfg.get("disclaimer", ""))
     print(compliance.format_findings(findings))
+    _print_lint(cfg, job)
     return 1 if compliance.has_errors(findings) else 0
+
+
+def cmd_review(cfg, args):
+    path, rows = review.write(cfg, _queue(cfg))
+    if not rows:
+        print("nothing to review (no scripted jobs)")
+        return 0
+    for r in rows:
+        flag = "BLOCKED" if r["blocked"] else f"{r['lint']['score']:>3}/100"
+        print(f"{flag:8} {r['job'].id:52} {r['lint']['hook'][:70]}")
+    print(f"digest: {path}")
 
 
 def cmd_approve(cfg, args):
@@ -205,9 +228,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--publish-at", dest="publish_at", help="ISO 8601 UTC time to schedule (YouTube, TikTok)")
     s.set_defaults(fn=cmd_meta)
 
-    s = sub.add_parser("check", help="run the finance compliance check on a job")
+    s = sub.add_parser("check", help="run the finance compliance check and retention lint on a job")
     s.add_argument("job")
     s.set_defaults(fn=cmd_check)
+
+    s = sub.add_parser("review", help="write the approval digest for scripted jobs (work/review/<date>.md)")
+    s.set_defaults(fn=cmd_review)
 
     s = sub.add_parser("approve", help="approve a scripted job (the human step)")
     s.add_argument("job")

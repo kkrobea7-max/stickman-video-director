@@ -15,12 +15,41 @@
     "lookback_days": 7,
     "max_results_per_keyword": 25,
     "max_duration_seconds": 180,
-    "new_jobs_per_run": 5
+    "new_jobs_per_run": 5,
+    "trends": {
+      "enabled": true,
+      "jobs_per_run": 2,
+      "lookback_hours": 48,
+      "reddit": {
+        "enabled": true,
+        "subreddits": [
+          "personalfinance",
+          "povertyfinance",
+          "financialindependence",
+          "Frugal",
+          "investing"
+        ],
+        "min_score": 200
+      },
+      "google_trends": {
+        "enabled": true
+      },
+      "rss": {
+        "enabled": true,
+        "feeds": []
+      }
+    }
   },
   "style": {
     "stickman_style": "B9",
     "ratio": "9:16",
     "target_seconds": 40
+  },
+  "script": {
+    "min_words": 70,
+    "max_words": 120,
+    "max_hook_words": 15,
+    "words_per_minute": 160
   },
   "disclaimer": "Educational only, not financial advice. Do your own research.",
   "hashtags": [

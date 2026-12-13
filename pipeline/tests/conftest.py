@@ -35,6 +35,7 @@ class FakeTransport:
 def fake(monkeypatch):
     t = FakeTransport()
     monkeypatch.setattr(http, "transport", t)
+    monkeypatch.setattr(http, "sleep", lambda s: None)
     return t
 
 
@@ -43,6 +44,7 @@ def cfg(tmp_path):
     import copy
     data = copy.deepcopy(DEFAULTS)
     data["workdir"] = str(tmp_path / "work")
+    data["ideas"]["trends"]["enabled"] = False  # tests opt in, so nothing touches the network
     env = {
         "YOUTUBE_API_KEY": "k", "YT_CLIENT_ID": "cid", "YT_CLIENT_SECRET": "cs", "YT_REFRESH_TOKEN": "rt",
         "IG_USER_ID": "17841", "IG_ACCESS_TOKEN": "igt",

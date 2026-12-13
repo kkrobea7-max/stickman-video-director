@@ -116,8 +116,9 @@ class Queue:
         ids = set()
         for job in self.all():
             for ref in job.data.get("references", []):
-                if ref.get("video_id"):
-                    ids.add(ref["video_id"])
+                for key in ("video_id", "ref_id"):
+                    if ref.get(key):
+                        ids.add(ref[key])
         return ids
 
     def known_topics(self) -> set[str]:

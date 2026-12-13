@@ -30,8 +30,30 @@ DEFAULTS: dict = {
         "max_results_per_keyword": 25,
         "max_duration_seconds": 180,
         "new_jobs_per_run": 5,
+        # Free, keyless trend sources (see vidpipe/trends.py). Up to
+        # ``jobs_per_run`` of the new jobs come from here; the rest from YouTube.
+        "trends": {
+            "enabled": True,
+            "jobs_per_run": 2,
+            "lookback_hours": 48,
+            "reddit": {
+                "enabled": True,
+                "subreddits": ["personalfinance", "povertyfinance", "financialindependence", "Frugal", "investing"],
+                "min_score": 200,
+            },
+            "google_trends": {"enabled": True},
+            "rss": {"enabled": True, "feeds": []},
+            "finance_terms": [
+                "401k", "401(k)", "ira", "roth", "budget", "credit", "debt", "loan", "mortgage", "rent",
+                "interest", "rate", "fed", "inflation", "tax", "irs", "refund", "salary", "paycheck",
+                "savings", "invest", "index fund", "etf", "stock market", "recession", "social security",
+                "retire", "insurance", "student loan", "bank", "price", "wage", "money",
+            ],
+        },
     },
     "style": {"stickman_style": "B9", "ratio": "9:16", "target_seconds": 40},
+    # Retention lint for script.md (vidpipe/scriptlint.py). Warnings only: they never block approval.
+    "script": {"min_words": 70, "max_words": 120, "max_hook_words": 15, "words_per_minute": 160},
     "disclaimer": "Educational only, not financial advice. Do your own research.",
     "hashtags": ["#personalfinance", "#money", "#moneytips", "#financetips"],
     "platforms": {

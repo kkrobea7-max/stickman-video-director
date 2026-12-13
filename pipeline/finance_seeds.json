@@ -34,6 +34,32 @@
     "The X mistake that costs you $Y over Z years (show the math)",
     "Rich people do X, everyone else does Y",
     "If you are in your 20s, do X",
-    "This one chart explains X"
+    "This one chart explains X",
+    "{shocking stat}. And most people have no idea what this means for their money.",
+    "Everyone is confused about X. Here's what's actually happening.",
+    "X is about to change how you think about money."
+  ],
+  "open_styles": {
+    "_about": "Ways to open a delayed-reveal hook. The hook sets up the question; the answer (name, year, number) lands 8 to 15 seconds in. Adapted from reels-af (Apache-2.0).",
+    "question": "Why does $200 a month beat a $10,000 raise?",
+    "setup_flip": "Everyone says renting is throwing money away. The math says otherwise.",
+    "cryptic_setup": "Your credit card has a number it hopes you never read.",
+    "personal_stake": "Your paycheck is shrinking right now and your boss didn't cut it.",
+    "statistic_shock": "Almost 4 in 10 Americans couldn't cover a $400 surprise with cash."
+  },
+  "angles": {
+    "_about": "Four angles to draft for each idea before picking one (the reels-af hunter fan-out, for finance). Every named fact needs a source in script.md.",
+    "named_source": "A specific study, rule or person most viewers haven't heard of (e.g. the 1994 Bengen study behind the 4% rule).",
+    "myth_reversal": "A money belief most people hold that the numbers say is backwards.",
+    "dated_event": "A specific year or event that explains why things cost what they do today.",
+    "everyday_stake": "What this means for one ordinary paycheck, shown with one worked number."
+  },
+  "forbidden_phrases": [
+    "financial advice but",
+    "guaranteed returns",
+    "get rich quick",
+    "to the moon",
+    "this stock will",
+    "can't lose"
   ]
 }
