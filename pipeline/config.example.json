@@ -1,0 +1,52 @@
+{
+  "niche": "finance",
+  "language": "en",
+  "region": "US",
+  "workdir": "work",
+  "ideas": {
+    "keywords": [
+      "personal finance tips",
+      "budgeting",
+      "investing for beginners",
+      "credit score",
+      "money mistakes",
+      "saving money"
+    ],
+    "lookback_days": 7,
+    "max_results_per_keyword": 25,
+    "max_duration_seconds": 180,
+    "new_jobs_per_run": 5
+  },
+  "style": {
+    "stickman_style": "B9",
+    "ratio": "9:16",
+    "target_seconds": 40
+  },
+  "disclaimer": "Educational only, not financial advice. Do your own research.",
+  "hashtags": [
+    "#personalfinance",
+    "#money",
+    "#moneytips",
+    "#financetips"
+  ],
+  "platforms": {
+    "youtube": {
+      "enabled": true,
+      "daily_cap": 2,
+      "privacy": "public",
+      "category_id": "27"
+    },
+    "instagram": {
+      "enabled": true,
+      "daily_cap": 2,
+      "api_version": "v25.0",
+      "share_to_feed": true
+    },
+    "tiktok": {
+      "enabled": true,
+      "daily_cap": 2,
+      "via": "buffer",
+      "buffer_mode": "addToQueue"
+    }
+  }
+}

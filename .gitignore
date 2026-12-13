@@ -7,3 +7,6 @@ node_modules/
 __pycache__/
 *.pyc
 autopilot-work/
+pipeline/work/
+pipeline/config.json
+.pytest_cache/

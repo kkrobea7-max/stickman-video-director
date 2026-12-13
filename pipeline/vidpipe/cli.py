@@ -1,0 +1,272 @@
+"""Command line: ``python3 -m vidpipe <command>`` (run from the ``pipeline/`` folder)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import sys
+from pathlib import Path
+
+from . import buffer, compliance, ideas, probe, publish, report, youtube
+from .config import SECRET_KEYS, Config, MissingSecret, env_file_path, write_env_value
+from .jobs import STATUSES, Queue
+
+
+def _queue(cfg) -> Queue:
+    return Queue(cfg.workdir)
+
+
+def cmd_ideas(cfg, args):
+    q = _queue(cfg)
+    result = ideas.find_ideas(cfg, q, limit=args.limit, use_api=not args.no_api)
+    path = ideas.write_report(result, cfg.workdir)
+    src = "YouTube trending + seeds" if result["used_api"] else "seed topics (no YOUTUBE_API_KEY)"
+    print(f"{len(result['created'])} new idea job(s) from {src}. Report: {path}")
+    for jid in result["created"]:
+        print("  " + jid)
+    for err in result["errors"]:
+        print("  error: " + err, file=sys.stderr)
+
+
+def cmd_status(cfg, args):
+    q = _queue(cfg)
+    jobs = q.all(args.status)
+    counts = {s: 0 for s in STATUSES}
+    for j in q.all():
+        counts[j.status] += 1
+    print("  ".join(f"{s}:{n}" for s, n in counts.items() if n) or "queue is empty")
+    for j in jobs:
+        posts = ",".join(sorted(j.data.get("posts", {}))) or "-"
+        print(f"{j.status:10} {j.id:52} posted:{posts}")
+
+
+def cmd_show(cfg, args):
+    job = _queue(cfg).get(args.job)
+    print(json.dumps(job.data, indent=2, ensure_ascii=False))
+    print(f"folder: {job.folder}")
+
+
+def cmd_meta(cfg, args):
+    job = _queue(cfg).get(args.job)
+    pub = job.data.setdefault("publish", {})
+    for field in ("title", "description", "caption", "hook", "publish_at"):
+        value = getattr(args, field)
+        if value is not None:
+            pub[field] = value
+    if args.hashtags is not None:
+        pub["hashtags"] = [t for t in args.hashtags.replace(",", " ").split() if t]
+    job.save()
+    if job.status == "idea" and job.path("script.md").exists() and pub.get("title"):
+        job.set_status("scripted")
+    findings = compliance.check_job(job, cfg.get("disclaimer", ""))
+    print(f"{job.id}: {job.status}")
+    print(compliance.format_findings(findings))
+
+
+def cmd_check(cfg, args):
+    job = _queue(cfg).get(args.job)
+    findings = compliance.check_job(job, cfg.get("disclaimer", ""))
+    print(compliance.format_findings(findings))
+    return 1 if compliance.has_errors(findings) else 0
+
+
+def cmd_approve(cfg, args):
+    job = _queue(cfg).get(args.job)
+    if job.status not in ("scripted", "idea"):
+        print(f"{job.id} is {job.status}; only scripted jobs can be approved", file=sys.stderr)
+        return 1
+    findings = compliance.check_job(job, cfg.get("disclaimer", ""))
+    if compliance.has_errors(findings) and not args.force:
+        print(compliance.format_findings(findings))
+        print("Not approved: fix the errors above, or pass --force if you have checked them.", file=sys.stderr)
+        return 1
+    job.set_status("approved", note="forced past compliance errors" if compliance.has_errors(findings) else None)
+    print(f"approved {job.id}")
+
+
+def cmd_reject(cfg, args):
+    job = _queue(cfg).get(args.job)
+    job.set_status("rejected", note=args.note)
+    print(f"rejected {job.id}")
+
+
+def cmd_attach(cfg, args):
+    q = _queue(cfg)
+    job = q.get(args.job)
+    if job.status not in ("approved", "rendered", "checked"):
+        print(f"{job.id} is {job.status}; approve the script before attaching a render", file=sys.stderr)
+        return 1
+    path = q.attach_video(job, Path(args.video), copy=not args.no_copy)
+    job.set_status("rendered")
+    print(f"{job.id}: rendered -> {path}")
+
+
+def cmd_qa(cfg, args):
+    job = _queue(cfg).get(args.job)
+    if job.status != "rendered":
+        print(f"{job.id} is {job.status}; QA runs on rendered jobs", file=sys.stderr)
+        return 1
+    issues = []
+    if args.passed and not args.skip_probe:
+        try:
+            issues = probe.problems(probe.probe(job.video_path()))
+        except Exception as err:
+            issues = [f"could not probe video: {err}"]
+        if issues and not args.force:
+            print("Technical check failed:\n  " + "\n  ".join(issues), file=sys.stderr)
+            print("Fix the render, or pass --force to accept it anyway.", file=sys.stderr)
+            return 1
+    notes = (args.notes or "").strip()
+    if issues:
+        notes += "\n\nAccepted despite: " + "; ".join(issues)
+    job.path("qa.md").write_text(notes + "\n", encoding="utf-8")
+    if args.passed:
+        job.set_status("checked", note="QA passed")
+        print(f"{job.id}: checked, ready to post")
+    else:
+        job.set_status("approved", note="QA failed: " + (args.notes or "")[:200])
+        print(f"{job.id}: sent back to approved for a re-render")
+
+
+def cmd_publish(cfg, args):
+    only = args.only.split(",") if args.only else None
+    log = publish.run(cfg, _queue(cfg), dry_run=args.dry_run, only=only, job_id=args.job)
+    if not log:
+        print("nothing to post (no checked jobs)")
+    for entry in log:
+        print(json.dumps(entry, ensure_ascii=False))
+    return 1 if any("error" in e for e in log) else 0
+
+
+def cmd_report(cfg, args):
+    result = report.collect(cfg, _queue(cfg), days=args.days)
+    path = report.write(result, cfg.workdir)
+    print(f"report: {path}")
+    for err in result["errors"]:
+        print("  error: " + err, file=sys.stderr)
+
+
+def cmd_auth(cfg, args):
+    if args.platform != "youtube":
+        print("only 'youtube' needs this step", file=sys.stderr)
+        return 1
+    s = cfg.require("YT_CLIENT_ID", "YT_CLIENT_SECRET")
+    token = youtube.authorize(s["YT_CLIENT_ID"], s["YT_CLIENT_SECRET"], port=args.port, open_browser=not args.no_browser)
+    path = write_env_value("YT_REFRESH_TOKEN", token)
+    print(f"saved YT_REFRESH_TOKEN to {path}")
+
+
+def cmd_buffer_channels(cfg, args):
+    for ch in buffer.channels(cfg):
+        print(f"{ch['service']:10} channel={ch['id']}  org={ch['organization_id']}  {ch.get('displayName') or ch.get('name')}")
+
+
+def cmd_doctor(cfg, args):
+    print(f"config workdir: {cfg.workdir}")
+    print(f"secrets file:   {env_file_path()}")
+    for key in SECRET_KEYS:
+        print(f"  {key:26} {'set' if cfg.secret(key) else '-'}")
+    for tool in ("ffmpeg", "ffprobe", "node", "python3"):
+        print(f"  {tool:26} {'found' if shutil.which(tool) else 'MISSING'}")
+    needs = {
+        "ideas (trending)": ["YOUTUBE_API_KEY"],
+        "youtube": ["YT_CLIENT_ID", "YT_CLIENT_SECRET", "YT_REFRESH_TOKEN"],
+        "instagram": ["IG_USER_ID", "IG_ACCESS_TOKEN"],
+        "tiktok (buffer)": ["BUFFER_API_KEY", "BUFFER_ORG_ID", "BUFFER_TIKTOK_CHANNEL_ID"],
+    }
+    for name, keys in needs.items():
+        missing = [k for k in keys if not cfg.secret(k)]
+        print(f"{name:18} {'ready' if not missing else 'missing ' + ', '.join(missing)}")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="vidpipe", description=__doc__)
+    p.add_argument("--config", help="path to config.json (default: pipeline/config.json or $VIDPIPE_CONFIG)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("ideas", help="find trending finance Shorts and queue new idea jobs")
+    s.add_argument("--limit", type=int)
+    s.add_argument("--no-api", action="store_true", help="use seed topics only")
+    s.set_defaults(fn=cmd_ideas)
+
+    s = sub.add_parser("status", help="list jobs")
+    s.add_argument("--status", choices=STATUSES)
+    s.set_defaults(fn=cmd_status)
+
+    s = sub.add_parser("show", help="print one job")
+    s.add_argument("job")
+    s.set_defaults(fn=cmd_show)
+
+    s = sub.add_parser("meta", help="set a job's title/caption/hashtags (marks it scripted once script.md exists)")
+    s.add_argument("job")
+    for field in ("title", "description", "caption", "hook", "hashtags"):
+        s.add_argument(f"--{field}")
+    s.add_argument("--publish-at", dest="publish_at", help="ISO 8601 UTC time to schedule (YouTube, TikTok)")
+    s.set_defaults(fn=cmd_meta)
+
+    s = sub.add_parser("check", help="run the finance compliance check on a job")
+    s.add_argument("job")
+    s.set_defaults(fn=cmd_check)
+
+    s = sub.add_parser("approve", help="approve a scripted job (the human step)")
+    s.add_argument("job")
+    s.add_argument("--force", action="store_true")
+    s.set_defaults(fn=cmd_approve)
+
+    s = sub.add_parser("reject", help="reject a job")
+    s.add_argument("job")
+    s.add_argument("--note")
+    s.set_defaults(fn=cmd_reject)
+
+    s = sub.add_parser("attach", help="attach the rendered MP4 to an approved job")
+    s.add_argument("job")
+    s.add_argument("video")
+    s.add_argument("--no-copy", action="store_true", help="reference the file instead of copying it")
+    s.set_defaults(fn=cmd_attach)
+
+    s = sub.add_parser("qa", help="record the /watch quality check")
+    s.add_argument("job")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--pass", dest="passed", action="store_true")
+    g.add_argument("--fail", dest="passed", action="store_false")
+    s.add_argument("--notes")
+    s.add_argument("--force", action="store_true", help="pass even if the ffprobe check finds problems")
+    s.add_argument("--skip-probe", action="store_true", help="skip the ffprobe check")
+    s.set_defaults(fn=cmd_qa)
+
+    s = sub.add_parser("publish", help="post checked jobs to enabled platforms")
+    s.add_argument("--dry-run", action="store_true")
+    s.add_argument("--only", help="comma list: youtube,instagram,tiktok")
+    s.add_argument("--job")
+    s.set_defaults(fn=cmd_publish)
+
+    s = sub.add_parser("report", help="weekly results review")
+    s.add_argument("--days", type=int, default=7)
+    s.set_defaults(fn=cmd_report)
+
+    s = sub.add_parser("auth", help="one-time OAuth for YouTube uploads")
+    s.add_argument("platform", choices=["youtube"])
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--no-browser", action="store_true")
+    s.set_defaults(fn=cmd_auth)
+
+    s = sub.add_parser("buffer-channels", help="list Buffer organization and channel IDs")
+    s.set_defaults(fn=cmd_buffer_channels)
+
+    s = sub.add_parser("doctor", help="show which tools and secrets are set up")
+    s.set_defaults(fn=cmd_doctor)
+    return p
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
+    cfg = Config.load(args.config)
+    try:
+        return args.fn(cfg, args) or 0
+    except MissingSecret as err:
+        print(str(err), file=sys.stderr)
+        return 2
+    except KeyError as err:
+        print(str(err).strip("'\""), file=sys.stderr)
+        return 1
