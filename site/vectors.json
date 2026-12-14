@@ -1,0 +1,12 @@
+[
+  {"kind": "grow", "in": {"monthly": 200, "rate": 7, "years": 30}, "out": {"value": 243994}},
+  {"kind": "grow", "in": {"monthly": 200, "rate": 7, "years": 30, "lump": 5000}, "out": {"value": 284577}},
+  {"kind": "grow", "in": {"monthly": 100, "rate": 0, "years": 10}, "out": {"value": 12000}},
+  {"kind": "real", "in": {"amount": 244000, "rate": 3, "years": 30}, "out": {"value": 100525}},
+  {"kind": "payoff", "in": {"amount": 5000, "rate": 22, "payment": 150}, "out": {"months": 52, "interest": 2798}},
+  {"kind": "payoff", "in": {"amount": 5000, "rate": 22, "payment": 250}, "out": {"months": 26, "interest": 1286}},
+  {"kind": "payoff", "in": {"amount": 5000, "rate": 22, "payment": 90}, "out": {"months": null}},
+  {"kind": "loan", "in": {"amount": 30000, "rate": 7, "years": 5}, "out": {"payment": 594, "interest": 5642}},
+  {"kind": "double", "in": {"rate": 6}, "out": {"years": 11.9}},
+  {"kind": "double", "in": {"rate": 24}, "out": {"years": 3.2}}
+]

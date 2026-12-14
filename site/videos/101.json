@@ -1,0 +1,21 @@
+{
+  "code": "101",
+  "title": "What $200 a month becomes in 30 years (honest math)",
+  "hook": "Most people guess $72,000. It's closer to $244,000.",
+  "series": "math-nobody-shows-you",
+  "calc": "grow",
+  "inputs": {
+    "monthly": 200,
+    "rate": 7,
+    "years": 30,
+    "inflation": 3
+  },
+  "sources": [
+    "$200 a month at 7% a year for 30 years, compounded monthly: $243,994 total, $72,000 deposited, $171,994 growth.",
+    "Starting 10 years later (20 years): $104,185 total.",
+    "$244,000 in 30 years at 3% inflation buys what about $100,525 buys today.",
+    "7% is an illustrative long-run rate, not a forecast. See the SEC's Investor.gov compound interest calculator."
+  ],
+  "date": "2026-12-14",
+  "links": {}
+}

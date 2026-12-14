@@ -1,0 +1,17 @@
+{
+  "code": "103",
+  "title": "The Rule of 72: when your money (or debt) doubles",
+  "hook": "One division tells you when money doubles. It works on debt too.",
+  "series": "one-rule",
+  "calc": "double",
+  "inputs": {
+    "rate": 24,
+    "amount": 1000
+  },
+  "sources": [
+    "Exact doubling time with yearly compounding: 6% is 11.9 years, 8% is 9.0, 24% is 3.2 (no payments, no fees).",
+    "Rule of 72: SEC Investor.gov glossary."
+  ],
+  "date": "2026-12-14",
+  "links": {}
+}

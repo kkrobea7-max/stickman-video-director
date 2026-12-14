@@ -66,6 +66,12 @@
     },
     "disclose_synthetic": true
   },
+  "site": {
+    "root": "",
+    "base_url": "",
+    "require_page": true,
+    "check_live": true
+  },
   "disclaimer": "Educational only, not financial advice. Do your own research.",
   "hashtags": [
     "#personalfinance",
@@ -76,19 +82,19 @@
   "platforms": {
     "youtube": {
       "enabled": true,
-      "daily_cap": 2,
+      "daily_cap": 3,
       "privacy": "public",
       "category_id": "27"
     },
     "instagram": {
       "enabled": true,
-      "daily_cap": 2,
+      "daily_cap": 3,
       "api_version": "v25.0",
       "share_to_feed": true
     },
     "tiktok": {
       "enabled": true,
-      "daily_cap": 2,
+      "daily_cap": 3,
       "via": "buffer",
       "buffer_mode": "addToQueue"
     }

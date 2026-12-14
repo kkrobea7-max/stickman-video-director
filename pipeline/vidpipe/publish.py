@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from . import buffer, instagram, youtube
+from . import buffer, instagram, site, youtube
 from .config import MissingSecret
 from .jobs import Queue
 
@@ -26,14 +26,18 @@ def posted_today(queue: Queue, platform: str, now: datetime) -> int:
 
 
 def run(cfg, queue: Queue, *, dry_run: bool = False, only: list[str] | None = None,
-        job_id: str | None = None, now: datetime | None = None, uploaders=None) -> list[dict]:
+        job_id: str | None = None, now: datetime | None = None, uploaders=None,
+        max_jobs: int | None = None) -> list[dict]:
     now = now or datetime.now(timezone.utc)
     uploaders = uploaders or UPLOADERS
     platforms = [p for p, pc in cfg["platforms"].items() if pc.get("enabled") and (not only or p in only)]
     jobs = [queue.get(job_id)] if job_id else queue.all("checked")
     log: list[dict] = []
     budget = {p: max(int(cfg.platform(p).get("daily_cap", 1)) - posted_today(queue, p, now), 0) for p in platforms}
+    started = 0
     for job in jobs:
+        if max_jobs is not None and started >= max_jobs:
+            break
         if job.status != "checked":
             log.append({"job": job.id, "skipped": f"status is {job.status}, needs checked"})
             continue
@@ -41,6 +45,12 @@ def run(cfg, queue: Queue, *, dry_run: bool = False, only: list[str] | None = No
         if not video or not video.exists():
             log.append({"job": job.id, "error": "no rendered video attached"})
             continue
+        if not all(job.posted_to(p) for p in platforms):
+            blocked = site.gate(cfg, job)
+            if blocked:
+                log.append({"job": job.id, "error": blocked})
+                continue
+        started += 1
         for platform in platforms:
             if job.posted_to(platform):
                 continue

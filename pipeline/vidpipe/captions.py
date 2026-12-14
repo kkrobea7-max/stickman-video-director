@@ -26,6 +26,11 @@ def _hashtags(job, cfg) -> list[str]:
     return out
 
 
+def _calc_line(job) -> str:
+    code = (job.data.get("site") or {}).get("code")
+    return f"Free calculator for this video: link in bio, code {code}." if code else ""
+
+
 def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
@@ -36,7 +41,8 @@ def youtube(job, cfg) -> dict:
     if "#shorts" not in title.lower() and len(title) + 8 <= LIMITS["youtube_title"]:
         title = f"{title} #Shorts"
     tags = _hashtags(job, cfg)
-    desc = "\n\n".join(x for x in [pub.get("description", "").strip(), cfg.get("disclaimer", ""), " ".join(tags)] if x)
+    desc = "\n\n".join(x for x in [pub.get("description", "").strip(), _calc_line(job), cfg.get("disclaimer", ""),
+                                    " ".join(tags)] if x)
     return {
         "title": _clip(title, LIMITS["youtube_title"]),
         "description": _clip(desc, LIMITS["youtube_description"]),
@@ -50,5 +56,5 @@ def social(job, cfg, platform: str) -> str:
     if platform == "instagram":
         tags = tags[:MAX_IG_HASHTAGS]
     body = pub.get("caption") or pub.get("description") or pub["title"]
-    text = "\n\n".join(x for x in [body.strip(), cfg.get("disclaimer", ""), " ".join(tags)] if x)
+    text = "\n\n".join(x for x in [body.strip(), _calc_line(job), cfg.get("disclaimer", ""), " ".join(tags)] if x)
     return _clip(text, LIMITS[platform])

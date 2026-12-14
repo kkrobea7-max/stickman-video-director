@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 from datetime import datetime, timezone
 
 import pytest
@@ -266,7 +267,11 @@ def test_env_file_roundtrip(tmp_path):
 
 
 def test_cli_flow(tmp_path, monkeypatch, capsys):
-    (tmp_path / "config.json").write_text(json.dumps({"workdir": "work", "ideas": {"trends": {"enabled": False}}}))
+    site_dir = tmp_path / "site"
+    site_dir.mkdir()
+    (site_dir / "site.json").write_text((Path(__file__).resolve().parents[2] / "site" / "site.json").read_text())
+    (tmp_path / "config.json").write_text(json.dumps({"workdir": "work", "ideas": {"trends": {"enabled": False}},
+                                                      "site": {"root": "site"}}))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("VIDPIPE_ENV_FILE", str(tmp_path / "none.env"))
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
@@ -284,6 +289,9 @@ def test_cli_flow(tmp_path, monkeypatch, capsys):
     video.write_bytes(b"x")
     assert main(["attach", job_id, str(video)]) == 0
     assert main(["qa", job_id, "--pass", "--skip-probe", "--notes", "hook ok"]) == 0
+    assert main(["publish", "--dry-run"]) == 1  # no calculator page yet
+    assert main(["site", "add", job_id, "payoff", "--amount", "3000", "--rate", "22", "--payment", "90"]) == 0
+    assert "code 101" in capsys.readouterr().out
     assert main(["publish", "--dry-run"]) == 0
     assert main(["status"]) == 0
     out = capsys.readouterr().out
