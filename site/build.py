@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""Build the calculator and unit-converter website into site/dist/ (stdlib only).
+"""Build My Money Maths into site/dist/ (Python standard library only).
 
-Pages: the home page (search, keypad calculator, every category), one page per
-calculator (catalog.py), the keypad calculator, a converter per kind of unit and a
-page for each popular conversion with a ready-made table (units.json), plus about,
-privacy, 404, sitemap and robots. Every page carries its own CSS and JavaScript and
-works without JavaScript for reading; the build fails if a page passes PAGE_BUDGET
-bytes, so pages open fast in TikTok and Instagram's in-app browsers.
+Pages: the home page, one page per calculator (catalog.py), about, privacy and 404,
+plus sitemap and robots when ``base_url`` is set. JavaScript and CSS are separate,
+content-hashed files, so the site runs under a strict Content-Security-Policy with no
+inline code at all; ``_headers`` sets that policy and the other security headers.
 Cloudflare Pages runs ``python3 site/build.py`` and serves ``site/dist``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -23,8 +21,19 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import catalog  # noqa: E402
 
-PAGE_BUDGET = 100_000
-POPULAR = ("mortgage", "compound-interest", "credit-card-payoff", "loan", "percentage", "bmi", "age", "tip")
+PAGE_BUDGET = 60_000        # bytes of HTML per page; assets are cached separately
+NAV = (("/credit-card-payoff/", "Credit card"), ("/debt-payoff-planner/", "Debt planner"),
+       ("/compound-interest/", "Compound interest"), ("/mortgage/", "Mortgage"), ("/#all", "All calculators"))
+SUFFIX = {"%": "%", "yrs": "years", "mo": "months"}
+# The mark: a division sign set on an ink square, its bar in the accent. Colours come from the
+# stylesheet's tokens through the classes; the favicon gets fixed colours because it has no stylesheet.
+LOGO = ('<svg viewBox="0 0 32 32" aria-hidden="true"><rect class="m-bg" width="32" height="32"/>'
+        '<rect class="m-ac" x="7" y="14.5" width="18" height="3"/>'
+        '<circle class="m-fg" cx="16" cy="9" r="2.5"/><circle class="m-fg" cx="16" cy="23" r="2.5"/></svg>')
+FAVICON = (LOGO.replace(' aria-hidden="true"', ' xmlns="http://www.w3.org/2000/svg"')
+           .replace('class="m-bg"', 'fill="#0b1118"').replace('class="m-ac"', 'fill="#a0306a"').replace('class="m-fg"', 'fill="#e8ecf0"'))
+FONTS = ("hanken-grotesk.woff2", "newsreader.woff2", "plex-mono-400.woff2", "plex-mono-500.woff2")
+PRELOAD = ("newsreader.woff2", "hanken-grotesk.woff2", "plex-mono-500.woff2")   # the faces on the first screen
 
 
 class BuildError(Exception):
@@ -35,308 +44,271 @@ def esc(s) -> str:
     return html.escape(str(s), quote=True)
 
 
-# ---------------------------------------------------------------- units (mirrors app.js)
-def to_base(u, x):
-    f = u[1]
-    if isinstance(f, list):
-        return x * f[0] + f[1] if len(f) == 2 else f[0] / x
-    return x * f
+def data_block(kind: str, obj) -> str:
+    """A non-executed JSON block. '<' is escaped so no value can close the tag."""
+    blob = json.dumps(obj, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return f'<script type="{kind}"{" id=page" if kind == "application/json" else ""}>{blob}</script>'
 
 
-def from_base(u, b):
-    f = u[1]
-    if isinstance(f, list):
-        return (b - f[1]) / f[0] if len(f) == 2 else f[0] / b
-    return b / f
+def csp(cfg) -> str:
+    beacon = bool(cfg.get("cloudflare_analytics_token"))
+    return "; ".join([
+        "default-src 'none'",
+        "script-src 'self'" + (" https://static.cloudflareinsights.com" if beacon else ""),
+        "style-src 'self'",
+        "img-src 'self' data:",
+        "connect-src 'self'" + (" https://cloudflareinsights.com" if beacon else ""),
+        "font-src 'self'",
+        "manifest-src 'self'",
+        "base-uri 'none'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+        "upgrade-insecure-requests",
+    ])
 
 
-def convert(units, q, a, b, x):
-    U = units[q]["units"]
-    return from_base(U[b], to_base(U[a], x))
+def headers(cfg) -> str:
+    return "\n".join([
+        "/*",
+        f"  Content-Security-Policy: {csp(cfg)}",
+        "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
+        "  X-Content-Type-Options: nosniff",
+        "  X-Frame-Options: DENY",
+        "  Referrer-Policy: strict-origin-when-cross-origin",
+        "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
+        "  Cross-Origin-Opener-Policy: same-origin",
+        "  Cache-Control: public, max-age=600",
+        "/assets/*",
+        "  Cache-Control: public, max-age=31536000, immutable",
+        "",
+    ])
 
 
-def fmt(x: float, sig: int = 10) -> str:
-    """Up to ``sig`` significant digits, thousands separated, no trailing zeros."""
-    if x != 0 and (abs(x) >= 1e12 or abs(x) < 1e-6):
-        return f"{x:.6g}"
-    s = f"{float(f'{x:.{sig}g}'):,.10f}".rstrip("0").rstrip(".")
-    return "0" if s in ("-0", "") else s
-
-
-def one(name: str) -> str:
-    """Singular unit name for '1 ...': 'feet' -> 'foot', 'litres per 100 km' -> 'litre per 100 km'."""
-    n = low(re.sub(r"\s*\(.*?\)", "", name))
-    head, sep, tail = n.partition(" per ")
-    words = head.split(" ")
-    w = words[-1]
-    w = {"feet": "foot", "inches": "inch"}.get(w, w[:-1] if w.endswith("s") and w not in ("celsius",) else w)
-    return " ".join(words[:-1] + [w]) + sep + tail
-
-
-def low(name: str) -> str:
-    """Lowercase a unit name but keep acronyms: 'US gallons' -> 'US gallons', 'Pounds' -> 'pounds'."""
-    return " ".join(w if w.isupper() and len(w) > 1 else w.lower() for w in name.split(" "))
-
-
-def amount(x: float, name: str, sig: int = 10) -> str:
-    return f"{fmt(x, sig)} {one(name) if x == 1 else low(re.sub(r'\s*\(.*?\)', '', name))}"
-
-
-def unit_slug(label: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"\(.*?\)", "", label).lower()).strip("-")
-
-
-def pair_slug(units, q, a, b) -> str:
-    U = units[q]["units"]
-    return f"{unit_slug(U[a][0])}-to-{unit_slug(U[b][0])}"
-
-
-# ---------------------------------------------------------------- validation
-def check(units) -> None:
-    slugs = set()
-    for c in catalog.CALCS:
-        if c["cat"] not in catalog.CATEGORIES:
-            raise BuildError(f"{c['slug']}: unknown category {c['cat']}")
-        if c["slug"] in slugs:
-            raise BuildError(f"{c['slug']}: used twice")
-        slugs.add(c["slug"])
-        if not re.fullmatch(r"[a-z0-9-]+", c["slug"]):
-            raise BuildError(f"{c['slug']}: slug must be lowercase letters, digits and hyphens")
-        run_keys = set(re.findall(r"R(?:\.([\w]+)|\['([\w-]+)'\])\s*=\s*function", (ROOT / "src" / "calcs.js").read_text()))
-        if c["run"] not in {a or b for a, b in run_keys}:
-            raise BuildError(f"{c['slug']}: no RUN['{c['run']}'] in src/calcs.js")
-    for q, a, b in catalog.PAIRS:
-        if q not in units or a not in units[q]["units"] or b not in units[q]["units"]:
-            raise BuildError(f"conversion pair {q} {a}->{b} names a unit units.json doesn't have")
-
-
-# ---------------------------------------------------------------- page shell
-NAV = [("/finance/", "Finance"), ("/math/", "Math"), ("/health/", "Health"), ("/time/", "Dates"),
-       ("/everyday/", "Everyday"), ("/convert/", "Converter"), ("/calculator/", "Calculator")]
-
-
-def page(cfg, assets, *, title, desc, body, data, path, crumbs=(), scripts=("calcs", "app")) -> str:
+def page(cfg, assets, *, title, desc, body, data, path, crumbs=(), ld=None, after="") -> str:
     base = cfg.get("base_url", "").rstrip("/")
     canon = f'<link rel="canonical" href="{esc(base + path)}">' if base else ""
     beacon = ""
     if cfg.get("cloudflare_analytics_token"):
         beacon = ('<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
-                  f"data-cf-beacon='{esc(json.dumps({'token': cfg['cloudflare_analytics_token']}))}'></script>")
-    nl = ""
-    if cfg.get("newsletter_url") and path.startswith("/finance/"):
-        nl = f'<div class="nl"><b>{esc(cfg["newsletter_text"])}</b> <a href="{esc(cfg["newsletter_url"])}">Get it free</a></div>'
-    nav = "".join(f'<a href="{u}"{" aria-current=page" if path.startswith(u) else ""}>{esc(t)}</a>' for u, t in NAV)
+                  f'data-cf-beacon="{esc(json.dumps({"token": cfg["cloudflare_analytics_token"]}))}"></script>')
+    nav = "".join(f'<a href="{u}"{" aria-current=page" if path == u else ""}>{esc(t)}</a>' for u, t in NAV)
     bc = ""
     if crumbs:
         bc = '<nav class="bc" aria-label="Breadcrumb"><a href="/">Home</a>' + "".join(
-            f' › <a href="{esc(u)}">{esc(t)}</a>' for u, t in crumbs) + "</nav>"
-    blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    js = "".join(f"<script>{assets[s]}</script>" for s in scripts)
+            f' / <a href="{esc(u)}">{esc(t)}</a>' for u, t in crumbs) + "</nav>"
+    nl = ""
+    if cfg.get("newsletter_url") and data.get("type") == "calc":
+        nl = f'<div class="nl"><b>{esc(cfg["newsletter_text"])}</b> <a href="{esc(cfg["newsletter_url"])}" rel="noopener">Get it free</a></div>'
+    scripts = "".join(f'<script defer src="/assets/{assets[s]}"></script>' for s in ("calcs", "app"))
+    preload = "".join(f'<link rel="preload" href="/assets/fonts/{assets[f]}" as="font" type="font/woff2" crossorigin>' for f in PRELOAD)
+    home = ' class="home"' if data.get("type") == "home" else ""
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title><meta name="description" content="{esc(desc)}">{canon}
-<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:type" content="website">
-<meta name="theme-color" content="#0b0c0d"><style>{assets['css']}</style></head><body>
-<header class="top"><div><a class="logo" href="/">{esc(cfg['name'])}</a><nav class="scroll">{nav}</nav></div></header>
-<main>{bc}
+<meta property="og:title" content="{esc(title)}"><meta property="og:description" content="{esc(desc)}"><meta property="og:type" content="website"><meta property="og:site_name" content="{esc(cfg['name'])}">
+<meta name="theme-color" content="#c8ced5" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0b1118" media="(prefers-color-scheme: dark)"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+{preload}<link rel="stylesheet" href="/assets/{assets['css']}">{scripts}{beacon}</head><body{home}>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top"><div><a class="logo" href="/">{LOGO}{esc(cfg['name'])}</a><button type="button" id="menu-btn" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main">{nav}</nav></div></header>
+<main id="main">{bc}
 {body}
 {nl}
-</main>
-<footer><div><p>{esc(cfg['disclaimer'])}</p><p><a href="/about/">About</a> · <a href="/privacy/">Privacy</a> · <a href="/convert/">All converters</a></p></div></footer>
-<script id="page" type="application/json">{blob}</script>{js}{beacon}
+</main>{after}
+<footer><div><p>{esc(cfg['disclaimer'])}</p><ul><li><a href="/about/">About</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/#all">All calculators</a></li></ul></div></footer>
+{data_block("application/json", data)}{data_block("application/ld+json", ld) if ld else ""}
 </body></html>
 """
 
 
 def field_html(f) -> str:
-    key, label, default = f[0], f[1], f[2]
-    kind = f[3] if len(f) > 3 else "n"
-    if kind == "s":
-        opts = "".join(f'<option value="{esc(v)}"{" selected" if v == default else ""}>{esc(t)}</option>' for v, t in f[4])
-        ctl = f'<select id="i-{key}">{opts}</select>'
-    elif kind == "d":
-        ctl = f'<input id="i-{key}" type="date" value="{"" if default == "today" else esc(default)}">'
-    elif kind == "t":
-        ctl = f'<input id="i-{key}" type="time" value="{esc(default)}">'
-    elif kind == "x":
-        ctl = f'<textarea id="i-{key}" rows="3">{esc(default)}</textarea>'
-    else:
-        ctl = f'<input id="i-{key}" type="number" inputmode="decimal" step="any" min="0" value="{esc(default)}">'
-    return f'<label{" class=wide" if kind == "x" else ""}>{esc(label)}{ctl}</label>'
+    k, label = f["k"], f["label"]
+    if f["kind"] == "debts":
+        return (f'<fieldset class="fld debts"><legend class="flab">{esc(label)}</legend><div id="debt-rows"></div>'
+                '<button type="button" class="ghost" id="add-debt">Add a debt</button></fieldset>')
+    if f["kind"] == "select":
+        opts = "".join(f'<option value="{esc(v)}"{" selected" if v == f["d"] else ""}>{esc(t)}</option>' for v, t in f["opts"])
+        return f'<div class="fld"><label for="i-{k}">{esc(label)}</label><select id="i-{k}" name="{k}">{opts}</select></div>'
+    unit = f.get("unit", "")
+    pre = '<span aria-hidden="true">$</span>' if unit == "$" else ""
+    post = f'<span aria-hidden="true">{esc(SUFFIX[unit])}</span>' if unit in SUFFIX else ""
+    return (f'<div class="fld"><label for="i-{k}">{esc(label)}</label><div class="inp">{pre}'
+            f'<input id="i-{k}" name="{k}" type="text" inputmode="decimal" autocomplete="off" maxlength="14" value="{esc(f["d"])}">{post}</div>'
+            f'<input type="range" id="r-{k}" min="{f["lo"]}" max="{f["hi"]}" step="{f["step"]}" value="{esc(f["d"])}" aria-label="{esc(label)} slider"></div>')
 
 
-def calc_url(c) -> str:
-    return f"/{c['cat']}/{c['slug']}/"
+def calc_body(c) -> str:
+    fields = "".join(field_html(f) for f in c["fields"])
+    about = "".join(f"<p>{esc(p)}</p>" for p in c["about"])
+    faq = "".join(f"<h3>{esc(q)}</h3><p>{esc(a)}</p>" for q, a in c["faq"])
+    related = [x for x in catalog.CALCS if x["group"] == c["group"] and x["slug"] != c["slug"]][:4]
+    if len(related) < 3:
+        related += [x for x in catalog.CALCS if x["group"] != c["group"]][: 3 - len(related)]
+    return f"""<h1>{esc(c['title'])}</h1><p class="sub">{esc(c['short'])}.</p>
+<div class="work">
+<form id="calc" class="inputs" novalidate autocomplete="off">{fields}</form>
+<section class="result" aria-labelledby="lead">
+<div class="lead" id="lead">Your answer</div>
+<output class="big" id="big" for="calc" aria-live="polite">–</output>
+<p id="sub"></p>
+<noscript><p>Turn on JavaScript to see your answer. The formula is below.</p></noscript>
+<div id="rows"></div>
+<p class="note" id="note" hidden></p>
+<figure id="chart" hidden><div class="legend" id="legend"></div><svg id="chart-svg" role="img" aria-label="Chart of the result over time"></svg><div id="tip" hidden></div></figure>
+<div class="act"><button type="button" id="share">Share my numbers</button><button type="button" class="ghost" id="reset">Reset</button><span id="msg" role="status"></span></div>
+</section>
+</div>
+<details id="table-box" class="panel" hidden><summary id="table-title">Year by year</summary><div class="act"><button type="button" class="ghost" id="csv">Download CSV</button></div><div class="tscroll" tabindex="0" role="region" aria-labelledby="table-title"><table id="tbl"></table></div></details>
+<div class="prose"><section class="group"><h2>How it works</h2><div>{about}</div></section>
+<section class="group"><h2>The formula</h2><div><p class="formula">{esc(c['formula'])}</p></div></section>
+{'<section class="group"><h2>Questions</h2><div>' + faq + '</div></section>' if faq else ""}</div>
+<section class="rel" aria-labelledby="rel-h"><h2 id="rel-h">Related calculators</h2>{cards(related)}</section>"""
 
 
-def link_grid(items) -> str:
-    return '<div class="grid">' + "".join(f'<a href="{esc(u)}">{esc(n)}<small>{esc(s)}</small></a>' for u, n, s in items) + "</div>"
+def cards(items) -> str:
+    """A ruled index: one row per calculator, its name and what it answers."""
+    return '<ul class="index">' + "".join(
+        f'<li><a href="/{esc(c["slug"])}/"><b>{esc(c["name"])}</b><small>{esc(c["short"])}</small></a></li>' for c in items) + "</ul>"
 
 
-def keypad_html(full: bool) -> str:
-    sci = [("sin(", "sin"), ("cos(", "cos"), ("tan(", "tan"), ("sqrt(", "√"), ("^", "xʸ"), ("ln(", "ln"), ("log(", "log"),
-           ("π", "π"), ("e", "e"), ("!", "n!"), ("asin(", "sin⁻¹"), ("acos(", "cos⁻¹"), ("atan(", "tan⁻¹"), ("abs(", "|x|")]
-    main = [("C", "C"), ("(", "("), (")", ")"), ("÷", "÷"), ("7", "7"), ("8", "8"), ("9", "9"), ("×", "×"),
-            ("4", "4"), ("5", "5"), ("6", "6"), ("−", "−"), ("1", "1"), ("2", "2"), ("3", "3"), ("+", "+"),
-            ("%", "%"), ("0", "0"), (".", "."), ("=", "=")]
-    b = lambda k, t, cls="": f'<button type="button" data-k="{esc(k)}"{f" class={cls}" if cls else ""}>{esc(t)}</button>'
-    return (f'<section id="keypad" class="kp{" sci" if full else ""}" aria-label="Calculator">'
-            '<div class="kscreen"><input id="kd" inputmode="none" autocomplete="off" aria-label="Expression" placeholder="0">'
-            '<output id="kr" aria-live="polite"></output></div>'
-            '<div class="ktools">' + b("sci", "Scientific") + b("deg", "Deg") + b("del", "⌫") + "</div>"
-            '<div class="ksci">' + "".join(b(k, t) for k, t in sci) + "</div>"
-            '<div class="kmain">' + "".join(b(k, t, "eq" if k == "=" else "op" if k in "÷×−+" else "") for k, t in main) + "</div>"
-            '<ol id="kh" class="kh" aria-label="History"></ol></section>')
+def money(x: float) -> str:
+    return f"${x:,.0f}"
+
+
+def span(months: int) -> str:
+    y, m = divmod(int(months), 12)
+    return " ".join(p for p in (f"{y} yr" if y else "", f"{m} mo" if m else "") if p) or "0 mo"
+
+
+def payoff_sheet() -> str:
+    """The home page's printed sheet: a worked credit card payoff, computed by the video
+    pipeline's own maths (pipeline/vidpipe/calc.py), with the row the calculator opens on picked out."""
+    sys.path.insert(0, str(ROOT.parent / "pipeline"))
+    from vidpipe.calc import payoff  # noqa: E402
+    cc = next(c for c in catalog.CALCS if c["slug"] == "credit-card-payoff")
+    d = {f["k"]: f["d"] for f in cc["fields"]}
+    pick = d["payment"] + d["extra"]
+    rows = ""
+    for pay in sorted({110, d["payment"], 200, pick, 300, 400}):
+        r = payoff(d["balance"], d["apr"], pay)
+        rows += (f'<tr{" class=pick" if pay == pick else ""}><td>{money(pay)}</td><td>{span(r["months"])}</td>'
+                 f'<td>{money(r["interest"])}</td><td>{money(d["balance"] + r["interest"])}</td></tr>')
+    return f"""<div class="sheet"><div class="sheet-head"><h2>A {money(d['balance'])} card at {d['apr']:g}% APR</h2><p>Paying it off</p></div>
+<div class="tscroll" tabindex="0" role="region" aria-label="Payoff by monthly payment"><table><thead><tr><th scope="col">Each month</th><th scope="col">Debt-free in</th><th scope="col">Interest</th><th scope="col">You pay in all</th></tr></thead>
+<tbody>{rows}</tbody></table></div>
+<div class="sheet-foot"><span>No new spending, rate fixed.</span><a href="/credit-card-payoff/">Use your own numbers</a></div></div>"""
+
+
+def checks_band() -> str:
+    """Known answers from vectors.json, the same file the tests check every calculator against."""
+    v = json.loads((ROOT / "vectors.json").read_text(encoding="utf-8"))
+    n = len(v["engine"]) + len(v["calculators"]) + len(v["debts"])
+    calc = {x["run"]: x for x in reversed(v["calculators"])}
+    g, m, p, d = calc["grow"], calc["mortgage"], calc["payoff"], calc["double"]
+    items = [
+        (f"{money(g['in']['monthly'])} a month at {g['in']['rate']:g}% for {g['in']['years']} years", money(g["out"]["value"])),
+        (f"A {money(p['in']['balance'])} card at {p['in']['apr']:g}%, paying {money(p['in']['payment'])} a month", f"{p['out']['months']} months"),
+        (f"A {money(m['in']['price'])} home, {m['in']['down']:g}% down, {m['in']['rate']:g}% over {m['in']['years']} years", f"${m['out']['payment']:,.2f}"),
+        (f"{money(d['in']['amount'])} at {d['in']['rate']:g}% doubles in", f"{d['out']['years']:g} years"),
+    ]
+    lis = "".join(f"<li><span>{esc(a)}</span><b>{esc(b)}</b></li>" for a, b in items)
+    return f"""<section class="band" aria-labelledby="checks-h"><div><div><h2 id="checks-h">Every answer shows its working.</h2>
+<p>Each calculator prints its formula. Before each release the maths is checked against {n} known answers, and the same engine checks the numbers in our videos.</p></div>
+<ul class="checks">{lis}</ul></div></section>"""
+
+
+def check(calcs) -> None:
+    slugs = [c["slug"] for c in calcs]
+    if len(set(slugs)) != len(slugs):
+        raise BuildError("duplicate calculator slugs")
+    for c in calcs:
+        if c["group"] not in catalog.GROUPS:
+            raise BuildError(f"{c['slug']}: unknown group {c['group']}")
+        keys = [f["k"] for f in c["fields"]]
+        if len(set(keys)) != len(keys) or "d" in keys:
+            raise BuildError(f"{c['slug']}: field keys must be unique and not 'd'")
+        for f in c["fields"]:
+            if f["kind"] == "num" and not (f["lo"] <= f["d"] <= f.get("cap", f["hi"] * 100) and f["lo"] < f["hi"]):
+                raise BuildError(f"{c['slug']}.{f['k']}: default outside its range")
+            if f["kind"] == "select" and f["d"] not in [v for v, _ in f["opts"]]:
+                raise BuildError(f"{c['slug']}.{f['k']}: default is not an option")
+
+
+def hashed(name: str, text: str) -> str:
+    stem, ext = name.rsplit(".", 1)
+    return f"{stem}.{hashlib.sha256(text.encode()).hexdigest()[:10]}.{ext}"
 
 
 def build(root: Path = ROOT, out: Path | None = None) -> dict:
     out = out or root / "dist"
     cfg = json.loads((root / "site.json").read_text(encoding="utf-8"))
-    units = json.loads((root / "units.json").read_text(encoding="utf-8"))
-    check(units)
-    assets = {k: (root / "src" / f).read_text(encoding="utf-8") for k, f in
-              (("css", "style.css"), ("calcs", "calcs.js"), ("app", "app.js"), ("keypad", "keypad.js"))}
+    calcs = catalog.CALCS
+    check(calcs)
+    src = {n: (root / "src" / n).read_text(encoding="utf-8") for n in ("calcs.js", "app.js", "style.css")}
+    fonts = {f: (root / "fonts" / f).read_bytes() for f in FONTS}
+    files = {f: hashed(f, hashlib.sha256(b).hexdigest()) for f, b in fonts.items()}
+    for f in FONTS:   # point the stylesheet at the hashed font names, so they can be cached for a year
+        if f"url(fonts/{f})" not in src["style.css"]:
+            raise BuildError(f"style.css does not load fonts/{f}")
+        src["style.css"] = src["style.css"].replace(f"url(fonts/{f})", f"url(fonts/{files[f]})")
+    files |= {"calcs": hashed("calcs.js", src["calcs.js"]), "app": hashed("app.js", src["app.js"]), "css": hashed("style.css", src["style.css"])}
+
     pages: dict[str, str] = {}
-    P = lambda path, **kw: page(cfg, assets, path=path, **kw)
+    for c in calcs:
+        data = {"type": "calc", "run": c["run"], "fields": c["fields"]}
+        ld = None
+        if c["faq"]:
+            ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
+                {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in c["faq"]]}
+        pages[f"{c['slug']}/index.html"] = page(cfg, files, title=f"{c['title']} | {cfg['name']}", desc=f"{c['short']}. Free, no sign-up, and nothing you type leaves your device.",
+                                               body=calc_body(c), data=data, path=f"/{c['slug']}/", crumbs=[(f"/#{c['group']}", catalog.GROUPS[c["group"]])], ld=ld)
 
-    pairs = [(q, a, b, pair_slug(units, q, a, b)) for q, a, b in catalog.PAIRS]
-    search = ([{"n": c["title"], "u": calc_url(c), "k": f"{c['title']} {c['name']} {c['short']} {c['cat']}".lower()} for c in catalog.CALCS]
-              + [{"n": f"{units[q]['units'][a][0]} to {units[q]['units'][b][0]}", "u": f"/convert/{s}/",
-                  "k": f"{units[q]['units'][a][0]} {units[q]['units'][b][0]} {a} {b} convert {units[q]['name']}".lower()} for q, a, b, s in pairs]
-              + [{"n": f"{u['name']} converter", "u": f"/convert/{q}/", "k": f"{u['name']} convert converter".lower()} for q, u in units.items()]
-              + [{"n": "Calculator (basic and scientific)", "u": "/calculator/", "k": "calculator scientific basic keypad"}])
-
-    # home
-    cats = "".join(f'<h2><a href="/{k}/">{esc(n)}</a></h2>' + link_grid([(calc_url(c), c["name"], c["short"]) for c in catalog.CALCS if c["cat"] == k])
-                   for k, (n, _) in catalog.CATEGORIES.items())
-    body = (f'<div class="hero"><div><h1>Free calculators and unit converters</h1><p class="sub">{esc(cfg["tagline"])}</p>'
-            '<form id="search" role="search"><input id="q" type="search" autocomplete="off" placeholder="Search: mortgage, BMI, kg to lb…" aria-label="Search calculators">'
-            '</form><ul id="qr" class="qr"></ul><h2>Popular</h2><p class="pills">' + "".join(
-                f'<a href="{calc_url(c)}">{esc(c["name"])}</a>' for c in catalog.CALCS if c["slug"] in POPULAR)
-            + "".join(f'<a href="/convert/{s}/">{esc(units[q]["units"][a][0])} to {esc(low(units[q]["units"][b][0]))}</a>' for q, a, b, s in pairs[:6])
-            + '<a href="/calculator/">Scientific calculator</a></p></div>' + keypad_html(False) + "</div>" + cats
-            + '<h2><a href="/convert/">Unit converters</a></h2>'
-            + link_grid([(f"/convert/{q}/", u["name"], ", ".join(x[0] for x in list(u["units"].values())[:3]) + "…") for q, u in units.items()])
-            + "<h2>Popular conversions</h2>" + '<p class="pills">' + "".join(
-                f'<a href="/convert/{s}/">{esc(units[q]["units"][a][0])} to {esc(low(units[q]["units"][b][0]))}</a>' for q, a, b, s in pairs[:24]) + "</p>")
-    pages["index.html"] = P("/", title=f"{cfg['name']}: free calculators and unit converters", desc=cfg["tagline"], body=body,
-                            data={"type": "home", "items": search}, scripts=("calcs", "keypad", "app"))
-
-    pages["calculator/index.html"] = P("/calculator/", title=f"Online calculator (basic and scientific) | {cfg['name']}",
-                                       desc="A free basic and scientific calculator with brackets, powers, roots, trig and history. Works with your keyboard.",
-                                       body="<h1>Calculator</h1>" + keypad_html(True)
-                                       + '<div class="prose"><h2>How to use it</h2><p>Type with the keypad or your keyboard. Press = or Enter for the answer; '
-                                         'the line under the display shows the result as you type. Scientific adds powers, roots, logs, factorials and trig, '
-                                         'in degrees or radians. Your last answers stay in the history below the keys, on this device only.</p></div>',
-                                       data={"type": "keypad"}, crumbs=[("/calculator/", "Calculator")], scripts=("calcs", "keypad", "app"))
-
-    for k, (name, blurb) in catalog.CATEGORIES.items():
-        cs = [c for c in catalog.CALCS if c["cat"] == k]
-        pages[f"{k}/index.html"] = P(f"/{k}/", title=f"{name} calculators | {cfg['name']}", desc=f"Free {name.lower()} calculators. {blurb}",
-                                     body=f"<h1>{esc(name)} calculators</h1><p class=\"sub\">{esc(blurb)}</p>" + link_grid([(calc_url(c), c["name"], c["short"]) for c in cs]),
-                                     data={"type": "list"}, crumbs=[(f"/{k}/", name)])
-        for c in cs:
-            faq = "".join(f"<h3>{esc(q)}</h3><p>{esc(a)}</p>" for q, a in c["faq"])
-            related = [x for x in cs if x is not c][:6]
-            body = (f"<h1>{esc(c['title'])}</h1>"
-                    '<section id="calc" class="calc"><div class="f">' + "".join(field_html(f) for f in c["fields"]) + "</div>"
-                    '<div class="out"><div class="lead" id="lead">Your answer</div><div class="big" id="big">…</div><p class="sub" id="sub"></p><div id="bars"></div>'
-                    '<div class="act"><button id="copy" type="button">Copy result</button><button id="reset" type="button" class="ghost">Reset</button><span id="msg" aria-live="polite"></span></div></div></section>'
-                    f'<div class="prose"><h2>How it works</h2>{"".join(f"<p>{esc(p)}</p>" for p in c["about"])}'
-                    + (f'<h2>Formula</h2><p class="formula">{esc(c["formula"])}</p>' if c["formula"] else "")
-                    + (f"<h2>Questions</h2>{faq}" if faq else "") + "</div>"
-                    + (f"<h2>Related</h2>" + link_grid([(calc_url(x), x["name"], x["short"]) for x in related]) if related else ""))
-            pages[f"{k}/{c['slug']}/index.html"] = P(calc_url(c), title=f"{c['title']} | {cfg['name']}", desc=f"{c['short']}. {c['about'][0]}",
-                                                     body=body, data={"type": "calc", "slug": c["slug"], "run": c["run"], "fields": c["fields"]},
-                                                     crumbs=[(f"/{k}/", name), (calc_url(c), c["name"])])
-
-    # converters
-    def conv_body(q, a, b, x=1):
-        U = units[q]["units"]
-        sel = lambda i, cur: f'<select id="{i}" aria-label="Unit">' + "".join(
-            f'<option value="{k}"{" selected" if k == cur else ""}>{esc(v[0])}</option>' for k, v in U.items()) + "</select>"
-        return ('<section class="conv"><div class="cv"><input id="ca" type="number" inputmode="decimal" step="any" value="' + fmt(x) + '" aria-label="From value">'
-                + sel("fa", a) + '</div><button id="swap" type="button" class="ghost" aria-label="Swap units">⇅ Swap</button>'
-                '<div class="cv"><input id="cb" type="number" inputmode="decimal" step="any" value="' + fmt(convert(units, q, a, b, x)) + '" aria-label="To value">'
-                + sel("fb", b) + f'</div><p class="cline" id="cline" aria-live="polite"></p></section>')
-
-    conv_index = ""
-    for q, u in units.items():
-        U = u["units"]
-        keys = list(U)
-        a, b = next(((pa, pb) for pq, pa, pb, _ in pairs if pq == q), (keys[0], keys[1]))
-        mine = [(f"/convert/{s}/", f"{U[pa][0]} to {low(U[pb][0])}", "") for pq, pa, pb, s in pairs if pq == q]
-        pages[f"convert/{q}/index.html"] = P(f"/convert/{q}/", title=f"{u['name']} converter | {cfg['name']}",
-                                             desc=f"Convert {u['name'].lower()}: " + ", ".join(v[0].lower() for v in U.values()) + ".",
-                                             body=f"<h1>{esc(u['name'])} converter</h1>" + conv_body(q, a, b)
-                                             + (("<h2>Popular</h2>" + link_grid(mine)) if mine else ""),
-                                             data={"type": "convert", "units": u}, crumbs=[("/convert/", "Converter"), (f"/convert/{q}/", u["name"])])
-        conv_index += f'<h2><a href="/convert/{q}/">{esc(u["name"])}</a></h2>' + ('<p class="pills">' + "".join(
-            f'<a href="{x[0]}">{esc(x[1])}</a>' for x in mine) + "</p>" if mine else "")
-    pages["convert/index.html"] = P("/convert/", title=f"Unit converter | {cfg['name']}", desc="Free unit converters for length, weight, volume, temperature, area, speed, time, data, energy, pressure and fuel economy.",
-                                    body="<h1>Unit converter</h1>" + conv_index, data={"type": "list"}, crumbs=[("/convert/", "Converter")])
-
-    for q, a, b, s in pairs:
-        U = units[q]["units"]
-        na, nb = U[a][0], U[b][0]
-        if q == "temperature":
-            vals = [-40, -20, -10, 0, 10, 20, 25, 30, 37, 40, 50, 60, 80, 100]
-            if a == "f":
-                vals = [-40, 0, 20, 32, 40, 50, 60, 68, 70, 75, 80, 90, 98.6, 100, 212]
-        elif q == "fuel":
-            vals = [4, 5, 6, 7, 8, 10, 12, 15] if a == "l100km" else [10, 15, 20, 25, 30, 35, 40, 50]
-        else:
-            vals = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 20, 25, 30, 40, 50, 75, 100, 250, 500, 1000]
-        rows = "".join(f"<tr><td>{esc(amount(v, na))}</td><td>{esc(amount(convert(units, q, a, b, v), nb, 6))}</td></tr>" for v in vals)
-        if q == "temperature" or q == "fuel" and "l100km" in (a, b):
-            rule = f"There's no single factor: {low(na)} and {low(nb)} {'have different zero points' if q == 'temperature' else 'are inverses (one measures fuel per distance, the other distance per fuel)'}. Examples: " + \
-                   ", ".join(f"{amount(v, na)} = {amount(convert(units, q, a, b, v), nb, 6)}" for v in vals[:3]) + "."
-        else:
-            f1 = convert(units, q, a, b, 1)
-            rule = f"1 {one(na)} = {amount(f1, nb, 8)}. Multiply by {fmt(f1, 8)} to convert {low(na)} to {low(nb)}."
-        rev = next((r for pq, pa, pb, r in pairs if (pq, pa, pb) == (q, b, a)), None)
-        body = (f"<h1>{esc(na)} to {esc(low(nb))}</h1><p class=\"sub\">{esc(rule)}</p>" + conv_body(q, a, b)
-                + f"<h2>{esc(na)} to {esc(low(nb))} table</h2><table><thead><tr><th>{esc(na)}</th><th>{esc(nb)}</th></tr></thead><tbody>{rows}</tbody></table>"
-                + "<p class=\"pills\">" + (f'<a href="/convert/{rev}/">{esc(nb)} to {esc(low(na))}</a>' if rev else "")
-                + f'<a href="/convert/{q}/">All {esc(units[q]["name"].lower())} units</a></p>')
-        pages[f"convert/{s}/index.html"] = P(f"/convert/{s}/", title=f"{na} to {low(nb)} converter | {cfg['name']}", desc=f"Convert {low(na)} to {low(nb)}. {rule}",
-                                             body=body, data={"type": "convert", "units": units[q]},
-                                             crumbs=[("/convert/", "Converter"), (f"/convert/{q}/", units[q]["name"]), (f"/convert/{s}/", f"{na} to {low(nb)}")])
-
-    pages["about/index.html"] = P("/about/", title=f"About | {cfg['name']}", desc=cfg["tagline"], data={"type": "list"}, crumbs=[("/about/", "About")],
-                                  body=f"<h1>About {esc(cfg['name'])}</h1><div class=\"prose\"><p>{esc(cfg['tagline'])}</p>"
-                                       "<p>Every calculator shows its formula and the assumptions behind it, so you can check the answer yourself. "
-                                       "Conversions use exact international definitions (for example, 1 inch is exactly 2.54 cm and 1 pound is exactly 0.45359237 kg).</p>"
-                                       "<p>The money calculators are the same maths used in our short videos, and both are tested against the same answers.</p></div>")
-    pages["privacy/index.html"] = P("/privacy/", title=f"Privacy | {cfg['name']}", desc="What this site does with your data: nothing you type leaves your device.",
-                                    data={"type": "list"}, crumbs=[("/privacy/", "Privacy")],
-                                    body="<h1>Privacy</h1><div class=\"prose\"><p>Everything you type is calculated in your browser and never sent to us. "
-                                         "Your last inputs and calculator history are kept in your own browser's storage so they are there next time; clear your browser data to remove them.</p>"
-                                         + ("<p>We count page visits with Cloudflare Web Analytics, which uses no cookies and doesn't track you across sites.</p>" if cfg.get("cloudflare_analytics_token") else "<p>There are no cookies and no tracking.</p>")
-                                         + "</div>")
-    pages["404.html"] = P("/404", title=f"Page not found | {cfg['name']}", desc=cfg["tagline"], data={"type": "home", "items": search},
-                          body='<h1>That page isn\'t here</h1><form id="search" role="search"><input id="q" type="search" placeholder="Search calculators" aria-label="Search calculators"></form><ul id="qr" class="qr"></ul>'
-                               + link_grid([(f"/{k}/", n, b) for k, (n, b) in catalog.CATEGORIES.items()]))
+    top = [c for c in calcs if c["slug"] in ("credit-card-payoff", "debt-payoff-planner", "compound-interest", "mortgage")]
+    groups = "".join(f'<div class="group"><h3 id="{g}">{esc(name)}</h3>{cards([c for c in calcs if c["group"] == g])}</div>' for g, name in catalog.GROUPS.items())
+    lead, _, fine = cfg["tagline"].partition(". ")
+    home = f"""<section class="stage" aria-labelledby="hero-h"><div><h1 id="hero-h">Do the money maths before you decide.</h1><p class="sub">{esc(lead)}.</p>
+<div class="act"><a class="btn btn--primary" href="/{top[0]['slug']}/">{esc(top[0]['name'])}</a><a class="btn" href="/{top[1]['slug']}/">{esc(top[1]['name'])}</a></div>
+<p class="fine">{esc(fine)}</p></div>{payoff_sheet()}</section>
+<section class="catalog" id="all" aria-labelledby="all-h"><h2 id="all-h">All calculators</h2>{groups}</section>"""
+    pages["index.html"] = page(cfg, files, title=f"{cfg['name']}: free money calculators with the maths shown", desc=cfg["tagline"], body=home, data={"type": "home"}, path="/",
+                               after=checks_band())
+    pages["about/index.html"] = page(cfg, files, title=f"About {cfg['name']}", desc=f"What {cfg['name']} is and how its answers are checked.", path="/about/", data={"type": "info"},
+                                     body=f"""<div class="prose"><h1>About {esc(cfg['name'])}</h1><p>{esc(cfg['tagline'])}</p>
+<p>Every calculator shows its formula. The maths is tested against worked examples and known answers before each release, and the same engine checks the numbers in our videos.</p>
+<p>Answers are estimates for information only. They are not financial advice, and they can't know your full situation.</p></div>""")
+    pages["privacy/index.html"] = page(cfg, files, title=f"Privacy | {cfg['name']}", desc="Nothing you type leaves your device.", path="/privacy/", data={"type": "info"},
+                                       body=f"""<div class="prose"><h1>Privacy</h1><p>Every calculation runs in your browser. Nothing you type is sent to us or anyone else, and there are no accounts.</p>
+<p>When you press Share, your numbers go into the link itself, so anyone you send it to sees them. Your debt names are included too; leave them generic if you'd rather.</p>
+{"<p>We count page visits with Cloudflare Web Analytics, which uses no cookies and doesn't track you across sites.</p>" if cfg.get("cloudflare_analytics_token") else "<p>There are no cookies and no tracking.</p>"}</div>""")
+    pages["404.html"] = page(cfg, files, title=f"Page not found | {cfg['name']}", desc="That page doesn't exist.", path="/404", data={"type": "info"},
+                             body=f'<h1>That page doesn\'t exist.</h1><p class="sub">Try one of these.</p>{cards(calcs)}')
 
     over = {p: len(h.encode()) for p, h in pages.items() if len(h.encode()) > PAGE_BUDGET}
     if over:
         raise BuildError(f"pages over the {PAGE_BUDGET:,}-byte budget: {over}")
     if out.exists():
         shutil.rmtree(out)
+    (out / "assets").mkdir(parents=True)
+    for key, name in (("calcs", "calcs.js"), ("app", "app.js"), ("css", "style.css")):
+        (out / "assets" / files[key]).write_text(src[name], encoding="utf-8")
+    (out / "assets" / "fonts").mkdir()
+    for f, b in fonts.items():
+        (out / "assets" / "fonts" / files[f]).write_bytes(b)
+    shutil.copy(root / "fonts" / "LICENSE.txt", out / "assets" / "fonts" / "LICENSE.txt")
     for p, h in pages.items():
         f = out / p
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(h, encoding="utf-8")
-    (out / "_headers").write_text("/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n"
-                                  "  Cache-Control: public, max-age=600\n", encoding="utf-8")
+    (out / "favicon.svg").write_text(FAVICON, encoding="utf-8")
+    (out / "_headers").write_text(headers(cfg), encoding="utf-8")
+    (out / "_redirects").write_text("/finance/* /:splat 301\n", encoding="utf-8")   # addresses from the first version
     base = cfg.get("base_url", "").rstrip("/")
     if base:
-        urls = ["/" + p[: -len("index.html")] for p in pages if p.endswith("index.html")]
+        urls = sorted("/" + p[: -len("index.html")] for p in pages if p.endswith("index.html"))
         (out / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
-                                         + "".join(f"<url><loc>{esc(base + u)}</loc></url>" for u in sorted(urls)) + "</urlset>\n", encoding="utf-8")
+                                         + "".join(f"<url><loc>{esc(base + u)}</loc></url>" for u in urls) + "</urlset>\n", encoding="utf-8")
         (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {base}/sitemap.xml\n", encoding="utf-8")
     sizes = [len(h.encode()) for h in pages.values()]
-    return {"pages": len(pages), "calculators": len(catalog.CALCS), "conversions": len(pairs), "largest": max(sizes)}
+    return {"pages": len(pages), "calculators": len(calcs), "largest": max(sizes)}
 
 
 if __name__ == "__main__":

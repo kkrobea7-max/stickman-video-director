@@ -1,77 +1,359 @@
 {
-  "engine": [
-    {"kind": "grow", "in": {"monthly": 200, "rate": 7, "years": 30}, "out": {"value": 243994}},
-    {"kind": "grow", "in": {"monthly": 200, "rate": 7, "years": 30, "lump": 5000}, "out": {"value": 284577}},
-    {"kind": "grow", "in": {"monthly": 100, "rate": 0, "years": 10}, "out": {"value": 12000}},
-    {"kind": "real", "in": {"amount": 244000, "rate": 3, "years": 30}, "out": {"value": 100525}},
-    {"kind": "payoff", "in": {"amount": 5000, "rate": 22, "payment": 150}, "out": {"months": 52, "interest": 2798}},
-    {"kind": "payoff", "in": {"amount": 5000, "rate": 22, "payment": 250}, "out": {"months": 26, "interest": 1286}},
-    {"kind": "payoff", "in": {"amount": 5000, "rate": 22, "payment": 90}, "out": {"months": null}},
-    {"kind": "loan", "in": {"amount": 30000, "rate": 7, "years": 5}, "out": {"payment": 594, "interest": 5642}},
-    {"kind": "double", "in": {"rate": 6}, "out": {"years": 11.9}},
-    {"kind": "double", "in": {"rate": 24}, "out": {"years": 3.2}}
-  ],
-  "calculators": [
-    {"run": "mortgage", "in": {"price": 400000, "down": 20, "rate": 6.5, "years": 30, "tax": 1.1, "insurance": 1800}, "out": {"payment": 2022.62, "total": 2539.28}},
-    {"run": "percent-of", "in": {"pct": 15, "of": 80}, "out": {"result": 12}},
-    {"run": "what-percent", "in": {"part": 12, "of": 48}, "out": {"result": 25}},
-    {"run": "percent-change", "in": {"from": 80, "to": 100}, "out": {"result": 25}},
-    {"run": "average", "in": {"list": "4, 8, 15, 16, 23, 42"}, "out": {"mean": 18, "median": 15.5, "sum": 108}},
-    {"run": "power", "in": {"base": 2, "exp": 10}, "out": {"result": 1024}},
-    {"run": "root", "in": {"x": 144, "degree": 2}, "out": {"result": 12}},
-    {"run": "root", "in": {"x": -27, "degree": 3}, "out": {"result": -3}},
-    {"run": "bmi", "in": {"units": "metric", "weight": 70, "height": 175}, "out": {"bmi": 22.86}},
-    {"run": "bmi", "in": {"units": "us", "weight": 160, "height": 68}, "out": {"bmi": 24.33}},
-    {"run": "calories", "in": {"units": "metric", "sex": "male", "age": 30, "weight": 80, "height": 180, "activity": "1.55"}, "out": {"bmr": 1780, "tdee": 2759}},
-    {"run": "calories", "in": {"units": "metric", "sex": "female", "age": 40, "weight": 65, "height": 165, "activity": "1.2"}, "out": {"bmr": 1320.25}},
-    {"run": "pace", "in": {"unit": "km", "distance": 5, "h": 0, "m": 25, "s": 0}, "out": {"pace": 300, "speed": 12}},
-    {"run": "age", "in": {"birth": "1990-05-20", "on": "2026-12-14"}, "out": {"years": 36, "months": 6, "days": 24}},
-    {"run": "age", "in": {"birth": "2000-02-29", "on": "2026-02-28"}, "out": {"years": 25, "months": 11, "days": 30}},
-    {"run": "date-diff", "in": {"start": "2026-01-01", "end": "2026-12-31"}, "out": {"days": 364, "weekdays": 260}},
-    {"run": "date-add", "in": {"start": "2026-12-14", "dir": "add", "days": 90, "weeks": 0, "months": 0, "years": 0}, "out": {"date": "2027-03-14"}},
-    {"run": "hours", "in": {"from": "22:00", "to": "06:30", "break": 30}, "out": {"minutes": 480}},
-    {"run": "tip", "in": {"bill": 60, "tip": 18, "people": 2}, "out": {"total": 70.8, "each": 35.4}},
-    {"run": "sales-tax", "in": {"price": 100, "tax": 8.25}, "out": {"total": 108.25}},
-    {"run": "discount", "in": {"price": 80, "off": 25}, "out": {"price": 60}},
-    {"run": "fuel-cost", "in": {"units": "us", "distance": 300, "economy": 30, "price": 3.5, "people": 1}, "out": {"fuel": 10, "cost": 35}},
-    {"run": "fuel-cost", "in": {"units": "metric", "distance": 500, "economy": 6, "price": 1.8, "people": 1}, "out": {"fuel": 30, "cost": 54}},
-    {"run": "unit-price", "in": {"priceA": 4.99, "sizeA": 16, "priceB": 7.49, "sizeB": 28}, "out": {"a": 0.31, "b": 0.27}},
-    {"run": "grade", "in": {"score": 43, "total": 50}, "out": {"percent": 86}},
-    {"run": "salary", "in": {"hourly": 25, "hours": 40, "weeks": 52}, "out": {"yearly": 52000}},
-    {"run": "hourly-wage", "in": {"salary": 60000, "hours": 40, "weeks": 52}, "out": {"hourly": 28.85}},
-    {"run": "retirement", "in": {"spending": 40000, "withdrawal": 4, "saved": 0}, "out": {"need": 1000000}},
-    {"run": "roi", "in": {"invested": 1000, "final": 1500, "years": 3}, "out": {"roi": 50, "annual": 14.47}},
-    {"run": "simple-interest", "in": {"amount": 10000, "rate": 5, "years": 3}, "out": {"interest": 1500}},
-    {"run": "budget", "in": {"income": 4000}, "out": {"needs": 2000, "wants": 1200, "savings": 800}},
-    {"run": "emergency-fund", "in": {"expenses": 2500, "months": 6, "saved": 0, "per": 300}, "out": {"target": 15000}},
-    {"run": "savings-goal", "in": {"goal": 12000, "years": 1, "rate": 0, "current": 0}, "out": {"monthly": 1000}}
-  ],
-  "units": [
-    {"q": "length", "from": "in", "to": "cm", "x": 1, "y": 2.54},
-    {"q": "length", "from": "mi", "to": "km", "x": 1, "y": 1.609344},
-    {"q": "length", "from": "ft", "to": "in", "x": 1, "y": 12},
-    {"q": "weight", "from": "lb", "to": "kg", "x": 1, "y": 0.45359237},
-    {"q": "weight", "from": "st", "to": "lb", "x": 1, "y": 14},
-    {"q": "weight", "from": "lb", "to": "oz", "x": 1, "y": 16},
-    {"q": "temperature", "from": "c", "to": "f", "x": 100, "y": 212},
-    {"q": "temperature", "from": "f", "to": "c", "x": -40, "y": -40},
-    {"q": "temperature", "from": "f", "to": "k", "x": 32, "y": 273.15},
-    {"q": "volume", "from": "gal", "to": "l", "x": 1, "y": 3.785411784},
-    {"q": "volume", "from": "gal", "to": "cup", "x": 1, "y": 16},
-    {"q": "volume", "from": "tbsp", "to": "tsp", "x": 1, "y": 3},
-    {"q": "area", "from": "acre", "to": "ft2", "x": 1, "y": 43560},
-    {"q": "area", "from": "mi2", "to": "acre", "x": 1, "y": 640},
-    {"q": "speed", "from": "mph", "to": "kmh", "x": 60, "y": 96.56064},
-    {"q": "time", "from": "day", "to": "min", "x": 1, "y": 1440},
-    {"q": "data", "from": "gib", "to": "mb", "x": 1, "y": 1073.741824},
-    {"q": "energy", "from": "kcal", "to": "kj", "x": 1, "y": 4.184},
-    {"q": "energy", "from": "kwh", "to": "btu", "x": 1, "y": 3412.14},
-    {"q": "pressure", "from": "atm", "to": "psi", "x": 1, "y": 14.6959},
-    {"q": "fuel", "from": "mpg", "to": "l100km", "x": 30, "y": 7.8405},
-    {"q": "fuel", "from": "l100km", "to": "mpg", "x": 10, "y": 23.5215}
-  ],
-  "expressions": [
-    ["2+3×4", 14], ["(2+3)×4", 20], ["2^10", 1024], ["-3^2", -9], ["50%", 0.5], ["sqrt(16)+1", 5],
-    ["sin(30)", 0.5], ["2π", 6.28318530718], ["5!", 120], ["10÷4", 2.5], ["0.1+0.2", 0.3], ["2(3+1)", 8], ["2^3^2", 512], ["log(1000)", 3]
-  ]
+ "engine": [
+  {
+   "kind": "grow",
+   "in": {
+    "monthly": 200,
+    "rate": 7,
+    "years": 30
+   },
+   "out": {
+    "value": 243994
+   }
+  },
+  {
+   "kind": "grow",
+   "in": {
+    "monthly": 200,
+    "rate": 7,
+    "years": 30,
+    "lump": 5000
+   },
+   "out": {
+    "value": 284577
+   }
+  },
+  {
+   "kind": "grow",
+   "in": {
+    "monthly": 100,
+    "rate": 0,
+    "years": 10
+   },
+   "out": {
+    "value": 12000
+   }
+  },
+  {
+   "kind": "real",
+   "in": {
+    "amount": 244000,
+    "rate": 3,
+    "years": 30
+   },
+   "out": {
+    "value": 100525
+   }
+  },
+  {
+   "kind": "payoff",
+   "in": {
+    "amount": 5000,
+    "rate": 22,
+    "payment": 150
+   },
+   "out": {
+    "months": 52,
+    "interest": 2798
+   }
+  },
+  {
+   "kind": "payoff",
+   "in": {
+    "amount": 5000,
+    "rate": 22,
+    "payment": 250
+   },
+   "out": {
+    "months": 26,
+    "interest": 1286
+   }
+  },
+  {
+   "kind": "payoff",
+   "in": {
+    "amount": 5000,
+    "rate": 22,
+    "payment": 90
+   },
+   "out": {
+    "months": null
+   }
+  },
+  {
+   "kind": "loan",
+   "in": {
+    "amount": 30000,
+    "rate": 7,
+    "years": 5
+   },
+   "out": {
+    "payment": 594,
+    "interest": 5642
+   }
+  },
+  {
+   "kind": "double",
+   "in": {
+    "rate": 6
+   },
+   "out": {
+    "years": 11.9
+   }
+  },
+  {
+   "kind": "double",
+   "in": {
+    "rate": 24
+   },
+   "out": {
+    "years": 3.2
+   }
+  }
+ ],
+ "calculators": [
+  {
+   "run": "payoff",
+   "in": {
+    "balance": 5000,
+    "apr": 22,
+    "payment": 150,
+    "extra": 0
+   },
+   "out": {
+    "months": 52,
+    "interest": 2798.05
+   }
+  },
+  {
+   "run": "payoff",
+   "in": {
+    "balance": 5000,
+    "apr": 22,
+    "payment": 90,
+    "extra": 0
+   },
+   "out": {
+    "months": null
+   }
+  },
+  {
+   "run": "payoff",
+   "in": {
+    "balance": 0,
+    "apr": 22,
+    "payment": 150,
+    "extra": 0
+   },
+   "out": {
+    "months": 0
+   }
+  },
+  {
+   "run": "mortgage",
+   "in": {
+    "price": 400000,
+    "down": 20,
+    "rate": 6.5,
+    "years": 30,
+    "tax": 1.1,
+    "insurance": 1800,
+    "pmi": 0.5,
+    "hoa": 0,
+    "extra": 0
+   },
+   "out": {
+    "payment": 2022.62,
+    "total": 2539.28
+   }
+  },
+  {
+   "run": "loan",
+   "in": {
+    "amount": 30000,
+    "rate": 7,
+    "years": 5,
+    "extra": 0
+   },
+   "out": {
+    "payment": 594.04,
+    "interest": 5642.16
+   }
+  },
+  {
+   "run": "loan",
+   "in": {
+    "amount": 12000,
+    "rate": 0,
+    "years": 2,
+    "extra": 0
+   },
+   "out": {
+    "payment": 500,
+    "interest": 0
+   }
+  },
+  {
+   "run": "goal",
+   "in": {
+    "goal": 10000,
+    "years": 3,
+    "rate": 4,
+    "current": 0
+   },
+   "out": {
+    "monthly": 261.91
+   }
+  },
+  {
+   "run": "goal",
+   "in": {
+    "goal": 12000,
+    "years": 1,
+    "rate": 0,
+    "current": 0
+   },
+   "out": {
+    "monthly": 1000
+   }
+  },
+  {
+   "run": "retire",
+   "in": {
+    "spending": 40000,
+    "withdrawal": 4,
+    "saved": 50000,
+    "monthly": 1000,
+    "rate": 7
+   },
+   "out": {
+    "need": 1000000,
+    "months": 287
+   }
+  },
+  {
+   "run": "double",
+   "in": {
+    "rate": 8,
+    "amount": 1000
+   },
+   "out": {
+    "years": 9.01,
+    "rule": 9
+   }
+  },
+  {
+   "run": "inflation",
+   "in": {
+    "amount": 100000,
+    "rate": 3,
+    "years": 30
+   },
+   "out": {
+    "value": 41198.68
+   }
+  },
+  {
+   "run": "emergency",
+   "in": {
+    "expenses": 2500,
+    "months": 6,
+    "saved": 1000,
+    "per": 300
+   },
+   "out": {
+    "target": 15000,
+    "months": 47
+   }
+  },
+  {
+   "run": "budget",
+   "in": {
+    "income": 4000
+   },
+   "out": {
+    "needs": 2000,
+    "wants": 1200,
+    "savings": 800
+   }
+  },
+  {
+   "run": "pay",
+   "in": {
+    "mode": "yearly",
+    "amount": 60000,
+    "hours": 40,
+    "weeks": 52
+   },
+   "out": {
+    "hourly": 28.85,
+    "yearly": 60000
+   }
+  },
+  {
+   "run": "pay",
+   "in": {
+    "mode": "hourly",
+    "amount": 25,
+    "hours": 40,
+    "weeks": 52
+   },
+   "out": {
+    "yearly": 52000
+   }
+  },
+  {
+   "run": "cagr",
+   "in": {
+    "start": 10000,
+    "end": 15000,
+    "years": 3
+   },
+   "out": {
+    "total": 50,
+    "annual": 14.47
+   }
+  },
+  {
+   "run": "grow",
+   "in": {
+    "monthly": 200,
+    "rate": 7,
+    "years": 30,
+    "lump": 0,
+    "inflation": 3
+   },
+   "out": {
+    "value": 243994
+   }
+  }
+ ],
+ "debts": [
+  {
+   "note": "small low-rate debt vs big high-rate debt: avalanche saves",
+   "debts": [
+    {
+     "name": "Small low",
+     "balance": 2000,
+     "rate": 6,
+     "min": 50
+    },
+    {
+     "name": "Big high",
+     "balance": 8000,
+     "rate": 26,
+     "min": 200
+    }
+   ],
+   "extra": 250,
+   "avalanche": {
+    "months": 25,
+    "interest": 2396.96
+   },
+   "snowball": {
+    "months": 27,
+    "interest": 3030.69
+   }
+  }
+ ]
 }
