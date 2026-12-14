@@ -1,0 +1,39 @@
+{
+  "about": "Evergreen finance topics used when no YouTube API key is set, or to top up a thin day. Each one is educational, not advice.",
+  "topics": [
+    "The 50/30/20 budget explained in 40 seconds",
+    "Why your emergency fund should be 3 to 6 months of expenses",
+    "Compound interest: the snowball you start in your 20s",
+    "How credit card minimum payments trap you",
+    "What actually moves your credit score",
+    "Index funds vs picking stocks, explained with stick figures",
+    "Inflation: why cash under the mattress shrinks",
+    "Debt snowball vs debt avalanche",
+    "The latte factor myth and what really matters",
+    "Lifestyle creep: why a raise can leave you broke",
+    "How a 401(k) match is free money",
+    "Roth vs traditional retirement accounts in plain English",
+    "Buy now, pay later: the hidden cost",
+    "Why renting is not always throwing money away",
+    "Sinking funds: paying for Christmas in July",
+    "The rule of 72: how fast money doubles",
+    "Dollar-cost averaging explained",
+    "What an expense ratio costs you over 30 years",
+    "How car loans quietly wreck budgets",
+    "Paying yourself first, automated",
+    "Why diversification beats a hot tip",
+    "Good debt vs bad debt",
+    "How to read a pay stub in 30 seconds",
+    "Opportunity cost: the price tag you never see",
+    "Scams that target new investors and how to spot them"
+  ],
+  "hook_patterns": [
+    "Stop doing X with your money",
+    "Nobody tells you this about X",
+    "X explained in 30 seconds",
+    "The X mistake that costs you $Y over Z years (show the math)",
+    "Rich people do X, everyone else does Y",
+    "If you are in your 20s, do X",
+    "This one chart explains X"
+  ]
+}
