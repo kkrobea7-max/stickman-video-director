@@ -1,7 +1,7 @@
 {
   "name": "My Money Maths",
   "tagline": "Free money calculators with the maths shown. No sign-up, and nothing you type leaves your device.",
-  "base_url": "",
+  "base_url": "https://mymoneymaths.com",
   "newsletter_url": "",
   "newsletter_text": "One honest money breakdown a week.",
   "cloudflare_analytics_token": "",

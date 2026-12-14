@@ -38,10 +38,19 @@ Addresses from the first version (`/finance/...`) redirect to the new ones.
 3. Build settings: framework preset **None**, build command `python3 site/build.py`,
    build output directory `site/dist`, production branch `main`.
 4. The project name becomes the address, `https://<name>.pages.dev`.
-5. To use mymoneymaths.com: check and buy it in Cloudflare under Domain Registration
-   (sold at cost), then add it under the Pages project's Custom domains.
-6. Put the live address in `site.json` (`base_url`). The next build adds a sitemap
-   and canonical links, which search engines need.
+5. Connect mymoneymaths.com (registered at WordPress.com):
+   1. In Cloudflare, Add a domain, enter `mymoneymaths.com`, pick the Free plan.
+      Cloudflare shows two nameservers (like `ada.ns.cloudflare.com`).
+   2. In WordPress.com, Upgrades, Domains, mymoneymaths.com, Name servers: turn
+      off WordPress.com name servers and enter Cloudflare's two. Changes take from
+      a few minutes up to 24 hours; Cloudflare emails when the domain is active.
+   3. In the Pages project, Custom domains, add `mymoneymaths.com` and then
+      `www.mymoneymaths.com`. Cloudflare creates the DNS records and the HTTPS
+      certificate itself.
+   Any WordPress.com email forwarding stops when the nameservers move; set it up
+   again with Cloudflare Email Routing (free) if you use it.
+6. `site.json` has `base_url` set to `https://mymoneymaths.com`, so every build adds
+   a sitemap and canonical links. Change it if the address changes.
 7. Optional, free: a Cloudflare Web Analytics token in `site.json`
    (`cloudflare_analytics_token`) counts visits without cookies; the CSP allows it
    automatically when the token is set.
