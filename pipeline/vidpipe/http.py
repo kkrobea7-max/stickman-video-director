@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,10 +46,32 @@ def _urlopen(method, url, data, headers, timeout):
 
 # Tests replace this with a fake transport: transport(method, url, data, headers, timeout) -> Response
 transport = _urlopen
+sleep = time.sleep
+
+RETRY_STATUSES = (429, 500, 502, 503, 504)
+
+
+def _send(method, url, data, headers, timeout, retries):
+    """Retry transient failures with exponential backoff (1s, 2s, 4s...).
+
+    Only used for GET by default: re-sending an upload or a publish call could
+    post the same video twice. Pattern from Verticals v3's ``retry.py`` (MIT).
+    """
+    for attempt in range(retries + 1):
+        try:
+            resp = transport(method, url, data, headers, timeout)
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == retries:
+                raise
+        else:
+            if resp.status not in RETRY_STATUSES or attempt == retries:
+                return resp
+        sleep(2 ** attempt)
 
 
 def request(method: str, url: str, *, params=None, json_body=None, form=None, data=None,
-            headers=None, timeout: float = 120, ok=(200, 201, 202, 204, 308)) -> Response:
+            headers=None, timeout: float = 120, ok=(200, 201, 202, 204, 308),
+            retries: int | None = None) -> Response:
     headers = dict(headers or {})
     if params:
         url = url + ("&" if "?" in url else "?") + urllib.parse.urlencode(params, doseq=True)
@@ -58,7 +81,9 @@ def request(method: str, url: str, *, params=None, json_body=None, form=None, da
     elif form is not None:
         data = urllib.parse.urlencode(form).encode("utf-8")
         headers.setdefault("Content-Type", "application/x-www-form-urlencoded")
-    resp = transport(method, url, data, headers, timeout)
+    if retries is None:
+        retries = 2 if method == "GET" else 0
+    resp = _send(method, url, data, headers, timeout, retries)
     if ok and resp.status not in ok:
         raise HttpError(resp.status, url, resp.body)
     return resp

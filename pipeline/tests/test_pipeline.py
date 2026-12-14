@@ -266,7 +266,7 @@ def test_env_file_roundtrip(tmp_path):
 
 
 def test_cli_flow(tmp_path, monkeypatch, capsys):
-    (tmp_path / "config.json").write_text(json.dumps({"workdir": "work"}))
+    (tmp_path / "config.json").write_text(json.dumps({"workdir": "work", "ideas": {"trends": {"enabled": False}}}))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("VIDPIPE_ENV_FILE", str(tmp_path / "none.env"))
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
@@ -277,6 +277,8 @@ def test_cli_flow(tmp_path, monkeypatch, capsys):
     assert main(["meta", job_id, "--title", "Why minimum payments trap you"]) == 0
     assert main(["approve", job_id]) == 1  # compliance error blocks
     (folder / "script.md").write_text("Minimum payments stretch a $3,000 balance over years.\n")
+    assert main(["review"]) == 0
+    assert "retention" in (tmp_path / "work" / "review").glob("*.md").__next__().read_text()
     assert main(["approve", job_id]) == 0
     video = tmp_path / "r.mp4"
     video.write_bytes(b"x")

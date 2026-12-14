@@ -20,6 +20,7 @@ RULES = [
     ("warning", "income-claim", r"\b(?:make|makes|made|making|earn|earns|earned|earning|profit|pull in)\b[^.\n]{0,30}\$\s?\d[\d,]*(?:\.\d+)?\s*k?\s*(?:a|per|/)\s*(?:day|week|month)\b"),
     ("warning", "absolute-claim", r"\b(?:always|never) (?:lose|loses|fails?|goes? down|goes? up)\b"),
     ("warning", "tax-legal-advice", r"\b(?:avoid|dodge) (?:all )?taxes\b|\btax loophole\b"),
+    ("warning", "nfa-hedge", r"\bnot (?:financial|investment) advice,? but\b"),
     ("warning", "named-product-promo", r"\b(?:use my (?:code|link)|sign up (?:with|using) my)\b"),
 ]
 
