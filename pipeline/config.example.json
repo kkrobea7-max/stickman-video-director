@@ -45,6 +45,13 @@
     "ratio": "9:16",
     "target_seconds": 40
   },
+  "templates": {
+    "enabled": true,
+    "avoid_recent": 2,
+    "gate": 0.5,
+    "include": [],
+    "exclude": []
+  },
   "script": {
     "min_words": 70,
     "max_words": 120,

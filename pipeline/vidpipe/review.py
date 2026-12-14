@@ -60,6 +60,9 @@ def write(cfg, queue, now: datetime | None = None) -> tuple[Path, list[dict]]:
             f"- **Caption:** {pub.get('caption') or pub.get('description', '')}",
             f"- **Hashtags:** {' '.join(pub.get('hashtags', []))}",
         ]
+        tpl = job.data.get("template")
+        if tpl:
+            lines.append(f"- **Look:** {tpl['id']} ({tpl.get('reason', '')})")
         if job.path("math.md").exists():
             checked = [ln[2:] for ln in job.path("math.md").read_text(encoding="utf-8").splitlines()
                        if ln.startswith("- ")]

@@ -53,3 +53,11 @@ reels-af ships no NOTICE file.
 - License: AGPL-3.0
 
 No VoiceStudio code is included. `vidpipe/voice.py` is new code that calls the VoiceStudio app's documented OpenAI-compatible HTTP API (`/v1/audio/speech`, `/v1/audio/transcriptions`, `/v1/audio/voices`) on the owner's own computer.
+
+## JetBrains Mono (font, used by the `paper-investigation` look)
+
+- Source: https://github.com/JetBrains/JetBrainsMono, Copyright 2020 JetBrains s.r.o.
+- Files: `templates/kit/fonts/JetBrainsMono-Regular.ttf`, `JetBrainsMono-Bold.ttf`, from the Ubuntu `fonts-jetbrains-mono` package
+- License: Apache-2.0, full text in [`templates/kit/fonts/LICENSE-JetBrainsMono.txt`](../templates/kit/fonts/LICENSE-JetBrainsMono.txt)
+
+The other fonts, music and sound effects the looks use come from this repo's stickman skill assets, which carry their own licences (`skills/directing-stickman-videos/assets/fonts/` and `assets/b-audio-library/`).

@@ -43,7 +43,7 @@ Read `work/insights.md` first if it exists, and follow its rules. For each `idea
 4. **Payoff** (one sentence). Echo a distinctive word from the tease so the video loops back to its opening.
 5. **Comment question.** End with a question viewers can answer.
 
-Plain words, short sentences, written for the stickman **B9 Whiteboard** style in 9:16. Educational only: no guaranteed returns, no "buy/sell this stock or coin", no income claims, no tax-dodging tips.
+Plain words, short sentences, written for a 9:16 video. The look is picked after approval (step 4b), so don't write for one style. Educational only: no guaranteed returns, no "buy/sell this stock or coin", no income claims, no tax-dodging tips.
 
 Lay out `script.md` like this, so `vidpipe` can find the spoken words:
 
@@ -101,10 +101,13 @@ It writes `narration.wav` (the exact approved words), reads the take back with V
 - **Exit 4:** the read-back found differences, printed as `script '...' -> heard '...'`. Usually a number read the wrong way. Spell that number the way it should be spoken in `script.md` (same words, for example "two hundred forty-four thousand dollars"), then rerun. If the difference is only the transcriber, note it in QA and use the take.
 - **Exit 3:** VoiceStudio isn't running. If `voice.voicestudio.voice` names the owner's cloned voice, don't swap in another voice for this series: leave the job `approved` and tell the owner to open VoiceStudio. If no voice is set, or `voice.engine` is `skill`, let the stickman skill make the speech (Kokoro).
 
-**b. Render.** Use the **directing-stickman-videos** skill, Code Engine style **B9**, native **9:16**, English, captions, music and sound on. When `narration.wav` exists, copy it into the render project as its voice track (`voice.path`) and do not generate speech again; it is the owner's authorized voice, and the B9 rules honor an explicit voice choice. Build the word-burst captions from `narration.words.json`, so they land on the spoken words. Without it, use narration from `script.md` and the configured skill voice. Keep the project folder outside the installed skill, for example `pipeline/work/renders/<job>/`.
+**b. Pick the look, then render.** Run `python3 -m vidpipe template pick <job>`. It picks one of the looks in `templates/catalog.json`, never one of the last two used and the one that best fits the story, and prints how to render it. Use that look; don't fall back to the same style every time.
 
-- First video of a new series: follow the skill's 20-second preview step and get the owner's OK on the look.
-- After that, reuse the approved style and voice; do not ask again for each video.
+- **Kit looks** (`whiteboard`, `night-tower`, `paper-investigation`, `kinetic-type`): copy the template's `example.py` to `work/renders/<job>/scene.py`, keep its palette, type, caption style, camera and sound, and rewrite the scenes for this script. Each scene finds its moment by phrase from `narration.words.json`, so visuals land on the spoken words. Check stills with `python3 templates/kit/render.py work/renders/<job>/scene.py work/queue/<job> --stills 2,10,25`, then render to `work/renders/<job>/final.mp4`. See `templates/README.md`.
+- **Skill looks** (`b3-retro-tv`, `b10-slice-of-life`): use the **directing-stickman-videos** skill, Code Engine, the style in `job.json` `template.style`, native **9:16**, English, captions, music and sound on. When `narration.wav` exists, copy it into the render project as its voice track (`voice.path`) and do not generate speech again; it is the owner's authorized voice. Build the captions from `narration.words.json`. Keep the project folder outside the installed skill, for example `pipeline/work/renders/<job>/`.
+
+- The first time a look is used, show the owner a 20-second preview or the stills and get an OK on it.
+- After that, reuse approved looks and the voice; do not ask again for each video.
 
 Keep every burned-in caption and on-screen label inside the 9:16 safe zone, because TikTok, Reels and Shorts cover the rest with their own buttons and captions: on a 1080 x 1920 frame, stay between x 60 and 940 and y 200 and 1440 (the bottom 480 px and the right 140 px are covered). Short word-burst captions (one to three words at a time, large, high contrast) read best on phones.
 
@@ -116,10 +119,10 @@ python3 -m vidpipe attach <job> <path/to/final.mp4>
 
 ## 5. Check the render (watch skill)
 
-Use the **watch** skill with `--engine local` on the job's `final.mp4` and check: the hook is visible and spoken in the first 2 seconds, the voice is the one in `job.json` `narration.voice`, captions are readable on a phone and inside the safe zone from step 4, the last line echoes the hook, the narration matches `script.md`, the worked number is correct, and nothing breaks the rules in step 3. Then:
+Use the **watch** skill with `--engine local` on the job's `final.mp4` and check: the hook is visible and spoken in the first 2 seconds, the voice is the one in `job.json` `narration.voice`, captions are readable on a phone and inside the safe zone from step 4, the last line echoes the hook, the narration matches `script.md`, the worked number is correct, and nothing breaks the rules in step 3. If the freshness gate fails, the video looks too much like a recent one: run `template pick` again (it will choose another look) and re-render. Then:
 
 ```bash
-python3 -m vidpipe qa <job> --pass --notes "<what you checked>"   # also runs an ffprobe 9:16 / length / audio check
+python3 -m vidpipe qa <job> --pass --notes "<what you checked>"   # also runs an ffprobe 9:16 / length / audio check and the freshness gate
 python3 -m vidpipe qa <job> --fail --notes "<what to fix>"        # sends it back for a re-render
 ```
 

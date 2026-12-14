@@ -8,7 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import buffer, calc, compliance, ideas, probe, publish, report, review, scriptlint, voice, youtube
+from . import buffer, calc, compliance, freshness, ideas, probe, publish, report, review, scriptlint, templates, voice, youtube
 from .config import SECRET_KEYS, Config, MissingSecret, env_file_path, write_env_value
 from .jobs import STATUSES, Queue
 
@@ -195,7 +195,20 @@ def cmd_qa(cfg, args):
             print("Technical check failed:\n  " + "\n  ".join(issues), file=sys.stderr)
             print("Fix the render, or pass --force to accept it anyway.", file=sys.stderr)
             return 1
+    fresh_text = ""
+    if args.passed and not args.skip_fresh:
+        try:
+            ok, fresh_text = _fresh(cfg, job)
+        except freshness.Unavailable as err:
+            ok, fresh_text = True, f"freshness: skipped ({err})"
+        print(fresh_text)
+        if not ok and not args.force:
+            print("This video looks too much like a recent one. Re-render it in another template "
+                  "(python3 -m vidpipe template pick <job>), or pass --force.", file=sys.stderr)
+            return 1
     notes = (args.notes or "").strip()
+    if fresh_text:
+        notes += "\n\n" + fresh_text
     if issues:
         notes += "\n\nAccepted despite: " + "; ".join(issues)
     job.path("qa.md").write_text(notes + "\n", encoding="utf-8")
@@ -205,6 +218,57 @@ def cmd_qa(cfg, args):
     else:
         job.set_status("approved", note="QA failed: " + (args.notes or "")[:200])
         print(f"{job.id}: sent back to approved for a re-render")
+
+
+def cmd_template(cfg, args):
+    if args.action == "list":
+        q = _queue(cfg)
+        hist = templates.history(q)
+        for t in templates.load(cfg):
+            uses = hist.count(t["id"])
+            print(f"{templates.describe(t)}  used {uses}x")
+        print(f"\nrecent: {', '.join(hist[:5]) or 'none'}  (avoid_recent = {templates.settings(cfg)['avoid_recent']})")
+        return 0
+    if not args.job:
+        print("template pick needs a job id", file=sys.stderr)
+        return 1
+    job = _queue(cfg).get(args.job)
+    tpl, reason = templates.pick(cfg, _queue(cfg), job, force=args.set)
+    print(f"{job.id}: {tpl['name']} ({tpl['id']}) - {reason}")
+    if tpl["kind"] == "kit":
+        print(f"  copy templates/{tpl['example']} to work/renders/{job.id}/scene.py, rewrite its scenes for this script, then:")
+        print(f"  python3 templates/kit/render.py work/renders/{job.id}/scene.py {job.folder} work/renders/{job.id}/final.mp4")
+    else:
+        print(f"  render with the directing-stickman-videos skill, Code Engine style {tpl.get('style')}, native 9:16")
+    return 0
+
+
+def _fresh(cfg, job):
+    """Run the freshness gate on a job's video. Returns (passed, report_text)."""
+    st = templates.settings(cfg)
+    n = max(1, int(st["avoid_recent"]) + 1)
+    others = [(j.id, v) for j, v in freshness.recent_videos(_queue(cfg), n, exclude_id=job.id)]
+    if not others:
+        return True, "freshness: no earlier videos to compare with"
+    ok, rows = freshness.check(job.video_path(), others, float(st["gate"]))
+    lines = [f"freshness vs {label}: look {s['look']:.2f} (colour {s['colour']:.2f}, layout {s['layout']:.2f}, "
+             f"rhythm {s['rhythm']:.2f}){'  TOO CLOSE' if s['look'] >= st['gate'] else ''}" for label, s in rows]
+    lines.append("freshness: PASS" if ok else f"freshness: FAIL (look >= {st['gate']}): re-render in another template")
+    return ok, "\n".join(lines)
+
+
+def cmd_fresh(cfg, args):
+    job = _queue(cfg).get(args.job)
+    if not job.video_path():
+        print(f"{job.id} has no video attached", file=sys.stderr)
+        return 1
+    try:
+        ok, text = _fresh(cfg, job)
+    except freshness.Unavailable as err:
+        print(str(err), file=sys.stderr)
+        return 3
+    print(text)
+    return 0 if ok else 1
 
 
 def cmd_publish(cfg, args):
@@ -353,7 +417,18 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--notes")
     s.add_argument("--force", action="store_true", help="pass even if the ffprobe check finds problems")
     s.add_argument("--skip-probe", action="store_true", help="skip the ffprobe check")
+    s.add_argument("--skip-fresh", action="store_true", help="skip the freshness check against recent videos")
     s.set_defaults(fn=cmd_qa)
+
+    s = sub.add_parser("template", help="list the video looks, or pick one for a job (rotates so looks don't repeat)")
+    s.add_argument("action", choices=["list", "pick"])
+    s.add_argument("job", nargs="?")
+    s.add_argument("--set", help="use this template id instead of the automatic pick")
+    s.set_defaults(fn=cmd_template)
+
+    s = sub.add_parser("fresh", help="check a rendered video doesn't look like a copy of recent ones")
+    s.add_argument("job")
+    s.set_defaults(fn=cmd_fresh)
 
     s = sub.add_parser("publish", help="post checked jobs to enabled platforms")
     s.add_argument("--dry-run", action="store_true")
