@@ -5,6 +5,7 @@ Run from the repo root: ``python3 -m pytest -q site`` (node needed; Playwright f
 """
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -219,3 +220,43 @@ def test_browser_hostile_input_stays_inert(dist):
     assert o["payoff"] == "4 years 4 months" and o["chart"] > 0 and "extra=0" in o["url"]
     assert o["shared"] == "8000"
     assert o["mortgage"] == "$2,539.28" and o["width"] <= 390
+
+
+# ------------------------------------------------------------------ design
+# The site's look follows Hallmark's Almanac theme. These cheap checks hold its floor on
+# every run; test_design_linters runs the two outside linters when they are installed.
+
+def test_design_floor():
+    css = (SITE / "src/style.css").read_text()
+    assert css.startswith("/* Hallmark · "), "the Hallmark stamp must be the first line of style.css"
+    root_end = css.index("\n}\n", css.index(":root {"))
+    rules = css[root_end:]
+    bodies = " ".join(re.findall(r"\{([^{}]*)\}", rules))
+    literals = re.findall(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|\boklch\(", bodies)
+    assert not literals, f"colours outside the token block: {literals}"
+    assert not re.search(r"transition:\s*all", css)
+    for prop in re.findall(r"transition:([^;}]*)", css):
+        assert not re.search(r"\b(width|height|top|left)\b", prop), prop
+    assert not re.search(r"font-family:[^;]*\b(Inter|Arial|Helvetica)\b", css)
+
+
+def test_fonts_are_self_hosted(dist):
+    css = next((dist / "assets").glob("style.*.css")).read_text()
+    urls = re.findall(r"url\((fonts/[^)]+)\)", css)
+    assert len(urls) == len(build.FONTS)
+    for u in urls:
+        assert (dist / "assets" / u).is_file(), u
+    assert (dist / "assets/fonts/LICENSE.txt").is_file()
+    for p, text in pages(dist).items():
+        assert "fonts.googleapis" not in text and "fonts.gstatic" not in text, p
+
+
+def test_design_linters(dist):
+    """Hallmark's sloplint and Impeccable's detector, rendered: no FAIL, no finding."""
+    import design_check
+    sloplint, imp = design_check.find_tools()
+    if not sloplint or not imp or not NODE:
+        pytest.skip("hallmark or impeccable not installed (see design_check.py)")
+    res = subprocess.run([sys.executable, str(SITE / "design_check.py")], capture_output=True, text=True, timeout=1800,
+                         env={**os.environ, "DESIGN_DIST": str(dist)})
+    assert res.returncode == 0, res.stdout[-3000:] + res.stderr[-2000:]
