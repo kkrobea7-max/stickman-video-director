@@ -16,7 +16,16 @@ Addresses from the first version (`/finance/...`) redirect to the new ones.
 - `src/calcs.js`: the maths, pure functions with no page access (also runs in node).
 - `src/app.js`: page behaviour. Builds every result with DOM calls and `textContent`;
   parses every input and URL value into a bounded number before any maths runs.
-- `src/style.css`: styles.
+- `src/style.css`: styles, in Hallmark's Almanac theme: slate paper, a pale printed
+  sheet for results, figures in IBM Plex Mono, two rule weights and one deep magenta.
+  Light and dark follow the device. Every colour and font is a token in `:root`; the
+  first lines are Hallmark's stamp and any waivers, which the linter reads.
+- `fonts/`: Hanken Grotesk, Newsreader and IBM Plex Mono, latin subsets, self-hosted so
+  the CSP can stay at `font-src 'self'` (licences in `fonts/LICENSE.txt`).
+- `design_check.py`: runs the two outside design linters on the built site, Hallmark's
+  sloplint (github.com/kkrobea7-max/hallmark) at eight widths and Impeccable's detector
+  (github.com/kkrobea7-max/impeccable) at four. `test_design_linters` runs it when both
+  are installed and skips otherwise; `test_design_floor` holds the basics on every run.
 - `build.py`: builds `dist/` with the Python standard library. JS and CSS ship as
   content-hashed files under `/assets/` (cached for a year), and `_headers` sets a
   strict Content-Security-Policy (no inline code, no third parties), HSTS,
