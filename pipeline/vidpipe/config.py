@@ -78,9 +78,9 @@ DEFAULTS: dict = {
     "disclaimer": "Educational only, not financial advice. Do your own research.",
     "hashtags": ["#personalfinance", "#money", "#moneytips", "#financetips"],
     "platforms": {
-        "youtube": {"enabled": True, "daily_cap": 2, "privacy": "public", "category_id": "27"},
-        "instagram": {"enabled": True, "daily_cap": 2, "api_version": "v25.0", "share_to_feed": True},
-        "tiktok": {"enabled": True, "daily_cap": 2, "via": "buffer", "buffer_mode": "addToQueue"},
+        "youtube": {"enabled": True, "daily_cap": 3, "privacy": "public", "category_id": "27"},
+        "instagram": {"enabled": True, "daily_cap": 3, "api_version": "v25.0", "share_to_feed": True},
+        "tiktok": {"enabled": True, "daily_cap": 3, "via": "buffer", "buffer_mode": "addToQueue"},
     },
 }
 

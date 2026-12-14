@@ -273,7 +273,7 @@ def cmd_fresh(cfg, args):
 
 def cmd_publish(cfg, args):
     only = args.only.split(",") if args.only else None
-    log = publish.run(cfg, _queue(cfg), dry_run=args.dry_run, only=only, job_id=args.job)
+    log = publish.run(cfg, _queue(cfg), dry_run=args.dry_run, only=only, job_id=args.job, max_jobs=args.max)
     if not log:
         print("nothing to post (no checked jobs)")
     for entry in log:
@@ -433,6 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("publish", help="post checked jobs to enabled platforms")
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--only", help="comma list: youtube,instagram,tiktok")
+    s.add_argument("--max", type=int, help="post at most this many videos this run (spread 3 a day over 3 runs)")
     s.add_argument("--job")
     s.set_defaults(fn=cmd_publish)
 
