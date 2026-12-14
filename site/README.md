@@ -1,46 +1,48 @@
-# Calculator site (link in bio)
+# Honest Calc: calculator and unit-converter website
 
-A free static site for the channel's bio link. Every video with maths gets its own
-page at `/<code>/` with that video's numbers already filled in, and ends on
-"Calculator in bio, code <code>." The landing page shows the latest 3 videos, a box
-for the code, all calculators and every series.
+A free, fast calculator website: 33 calculators (finance, math, health, date and
+time, everyday), a basic and scientific keypad calculator, converters for 11 kinds
+of units and 49 popular conversion pages with ready-made tables. Every page shows
+its formula, works on a phone, keeps nothing on a server and loads as one small file.
 
-- `build.py` builds `dist/` (Python standard library only). Each page carries its
-  own CSS and JavaScript and the build fails if a page passes 100 KB, so pages open
-  fast in the TikTok and Instagram in-app browsers.
-- `videos/<code>.json` is one record per video, written by `vidpipe site add`.
-- `src/calc.js` is the maths. It mirrors `pipeline/vidpipe/calc.py`, and both are
-  tested against `vectors.json` (`pipeline/tests/test_site.py`), so the site can
-  never show a different number from the video.
-- `site.json` holds the name, the live address, the newsletter link and the
-  analytics token.
+The finance calculators are also the bio link for the videos: point each bio at the
+page your videos use most, for example `/finance/credit-card-payoff/` or `/finance/`.
 
-## One-time setup on Cloudflare Pages (free, about 10 minutes)
+## Files
+
+- `catalog.py`: every calculator (page address, fields, explanation, formula, FAQ)
+  and the list of popular conversions. Add a calculator here and its maths in
+  `src/calcs.js` (`RUN[...]`); the build refuses an entry without maths.
+- `units.json`: unit definitions (exact international factors).
+- `src/`: styles, calculator maths, keypad expression parser and page behaviour.
+- `build.py`: builds `dist/` (Python standard library only). Fails if a page passes
+  100 KB or a calculator has no maths.
+- `vectors.json` and `test_site.py`: known answers (a $320,000 mortgage at 6.5% is
+  $2,022.62 a month, 100 °C is 212 °F, 1 acre is 43,560 sq ft...). Both the site's
+  JavaScript and the video pipeline's maths are tested against them, and every
+  internal link is checked. Run `python3 -m pytest -q site` from the repo root.
+- `site.json`: site name, live address, newsletter link, analytics token.
+
+## Put it online with Cloudflare Pages (free, about 10 minutes)
 
 1. Sign up at dash.cloudflare.com (free plan).
-2. Workers & Pages, Create, Pages, Connect to Git. Pick this repository.
+2. Workers & Pages, Create, Pages, Connect to Git, pick this repository.
 3. Build settings: framework preset **None**, build command `python3 site/build.py`,
    build output directory `site/dist`, production branch `main`.
-4. Choose the project name. It becomes your address, `https://<name>.pages.dev`.
-5. Put that address in `site/site.json` (`base_url`) and in `pipeline/config.json`
-   (`site.base_url`). From then on `vidpipe publish` checks each video's page is
-   live before posting it.
-6. Optional, free: Cloudflare Web Analytics, add a site, copy its token into
-   `site.json` (`cloudflare_analytics_token`). It counts visits without cookies, so
-   there's no cookie banner.
-7. Put `https://<name>.pages.dev` in your TikTok, Instagram and YouTube bios.
+4. The project name becomes the address, `https://<name>.pages.dev`.
+5. Put that address in `site.json` (`base_url`). The next build adds a sitemap and
+   canonical links, which search engines need.
+6. Optional, free: Cloudflare Web Analytics token in `site.json`
+   (`cloudflare_analytics_token`) counts visits without cookies.
+7. Add the site in Google Search Console and submit `/sitemap.xml`.
 
-Free plan limits: 500 builds a month and 20,000 files per site. At 3 videos a day
-that's about 90 builds a month, and about 18 years of video pages.
+Free plan limits: 500 builds a month and 20,000 files per site. Each push to `main`
+rebuilds the site in a minute or two.
 
-## Every day
+## Preview locally
 
-`vidpipe site add` (in the producer routine) writes the page record; after QA,
-`vidpipe site push` commits and pushes it, and Cloudflare rebuilds within a minute or
-two. `vidpipe site build` builds locally to preview: `cd site/dist && python3 -m
-http.server`, then open http://localhost:8000.
+```bash
+python3 site/build.py && cd site/dist && python3 -m http.server
+```
 
-## Adding a newsletter
-
-Create the newsletter (beehiiv's free plan works), then put its signup link in
-`site.json` (`newsletter_url`). Every page shows it on the next build.
+Then open http://localhost:8000.

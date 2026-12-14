@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from . import buffer, instagram, site, youtube
+from . import buffer, instagram, youtube
 from .config import MissingSecret
 from .jobs import Queue
 
@@ -45,11 +45,6 @@ def run(cfg, queue: Queue, *, dry_run: bool = False, only: list[str] | None = No
         if not video or not video.exists():
             log.append({"job": job.id, "error": "no rendered video attached"})
             continue
-        if not all(job.posted_to(p) for p in platforms):
-            blocked = site.gate(cfg, job)
-            if blocked:
-                log.append({"job": job.id, "error": blocked})
-                continue
         started += 1
         for platform in platforms:
             if job.posted_to(platform):

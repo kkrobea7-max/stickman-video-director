@@ -1,17 +1,9 @@
 {
-  "name": "Honest money math",
-  "tagline": "The calculators from the videos. Put in your own numbers.",
+  "name": "Honest Calc",
+  "tagline": "Clear answers with the formula shown. Nothing to sign up for, and nothing you type leaves your device.",
   "base_url": "",
   "newsletter_url": "",
   "newsletter_text": "One honest money breakdown a week.",
   "cloudflare_analytics_token": "",
-  "disclaimer": "Educational only, not financial advice. Do your own research. Nothing you type leaves this page.",
-  "series": {
-    "math-nobody-shows-you": "The math nobody shows you",
-    "fine-print": "Fine print",
-    "one-rule": "One rule",
-    "price-of-a-habit": "Price of a habit",
-    "your-comment-solved": "Your comment, solved"
-  },
-  "first_code": 101
+  "disclaimer": "Results are estimates for information only, not financial, medical or legal advice. Nothing you type leaves your device."
 }

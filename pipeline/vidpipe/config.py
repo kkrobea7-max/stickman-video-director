@@ -73,10 +73,6 @@ DEFAULTS: dict = {
         # A cloned voice is synthetic media: tick YouTube's "altered or synthetic content" box.
         "disclose_synthetic": True,
     },
-    # Calculator site (vidpipe/site.py, site/). Every video with maths gets a page at
-    # <base_url>/<code>/; publish waits until that page exists (and is live, once
-    # base_url is set). root defaults to the repo's site/ folder.
-    "site": {"root": "", "base_url": "", "require_page": True, "check_live": True},
     "disclaimer": "Educational only, not financial advice. Do your own research.",
     "hashtags": ["#personalfinance", "#money", "#moneytips", "#financetips"],
     "platforms": {

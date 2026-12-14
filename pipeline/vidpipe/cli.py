@@ -8,7 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import buffer, calc, compliance, ideas, probe, publish, report, review, scriptlint, site, voice, youtube
+from . import buffer, calc, compliance, ideas, probe, publish, report, review, scriptlint, voice, youtube
 from .config import SECRET_KEYS, Config, MissingSecret, env_file_path, write_env_value
 from .jobs import STATUSES, Queue
 
@@ -164,41 +164,6 @@ def cmd_calc(cfg, args):
     if args.job:
         path = calc.record(_queue(cfg).get(args.job), res["line"])
         print(f"recorded in {path}")
-
-
-def cmd_site(cfg, args):
-    if args.action == "push":
-        print(site.push(cfg))
-        return 0
-    if args.action == "build":
-        import runpy
-        mod = runpy.run_path(str(site.root(cfg) / "build.py"))
-        print(json.dumps(mod["build"](site.root(cfg))))
-        return 0
-    if not args.job:
-        print("give a job id", file=sys.stderr)
-        return 1
-    job = _queue(cfg).get(args.job)
-    if args.action == "skip":
-        site.skip(job, args.reason or "")
-        print(f"{job.id}: no calculator page (it can post without one)")
-        return 0
-    if not args.kind:
-        print("give a calculator: grow, payoff, loan, inflation or double", file=sys.stderr)
-        return 1
-    inputs = {k: getattr(args, k) for k in site.CALC_KEYS[args.kind] if getattr(args, k) is not None}
-    try:
-        rec = site.add(cfg, job, args.kind, inputs, series=args.series, code=args.code)
-    except ValueError as err:
-        print(str(err), file=sys.stderr)
-        return 1
-    print(f"{job.id}: page {rec['code']} -> site/videos/{rec['code']}.json")
-    print(f"check: {site.check_line(args.kind, inputs)}")
-    print(f'last frame: "Calculator in bio, code {rec["code"]}."')
-    url = site.page_url(cfg, rec["code"])
-    print(f"page: {url}" if url else "page: set site.base_url in config.json to check the live page before posting")
-    if not rec["sources"]:
-        print("warning: no sources found (add a '## Sources' list to script.md)", file=sys.stderr)
 
 
 def cmd_attach(cfg, args):
@@ -373,17 +338,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--payment", type=float, default=0, help="payoff: monthly payment")
     s.add_argument("--job", help="also record the line in that job's math.md")
     s.set_defaults(fn=cmd_calc)
-
-    s = sub.add_parser("site", help="calculator pages: add a video's page, skip, build or push the site")
-    s.add_argument("action", choices=["add", "skip", "build", "push"])
-    s.add_argument("job", nargs="?")
-    s.add_argument("kind", nargs="?", choices=sorted(site.CALC_KEYS))
-    for key in ("monthly", "rate", "years", "lump", "inflation", "amount", "payment", "extra"):
-        s.add_argument(f"--{key}", type=float)
-    s.add_argument("--series", help="series slug from site/site.json")
-    s.add_argument("--code", help="force a code (default: next free number)")
-    s.add_argument("--reason", help="skip: why the video has no calculator")
-    s.set_defaults(fn=cmd_site)
 
     s = sub.add_parser("attach", help="attach the rendered MP4 to an approved job")
     s.add_argument("job")

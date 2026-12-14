@@ -101,15 +101,6 @@ It writes `narration.wav` (the exact approved words), reads the take back with V
 - **Exit 4:** the read-back found differences, printed as `script '...' -> heard '...'`. Usually a number read the wrong way. Spell that number the way it should be spoken in `script.md` (same words, for example "two hundred forty-four thousand dollars"), then rerun. If the difference is only the transcriber, note it in QA and use the take.
 - **Exit 3:** VoiceStudio isn't running. If `voice.voicestudio.voice` names the owner's cloned voice, don't swap in another voice for this series: leave the job `approved` and tell the owner to open VoiceStudio. If no voice is set, or `voice.engine` is `skill`, let the stickman skill make the speech (Kokoro).
 
-**Calculator page.** If the script works through a money number (almost every video), give it its page on the calculator site before rendering, with the same inputs the script uses:
-
-```bash
-python3 -m vidpipe site add <job> payoff --amount 5000 --rate 22 --payment 150 --extra 100 --series fine-print
-python3 -m vidpipe site add <job> grow --monthly 200 --rate 7 --years 30 --series math-nobody-shows-you
-```
-
-It prints the video's code and the pipeline's own answer for those inputs: that answer must match the number in the script. The last spoken line and the last frame say **"Calculator in bio, code <code>."** Series slugs are in `site/site.json`. A video with no maths: `python3 -m vidpipe site skip <job> --reason "..."`.
-
 **b. Render.** Use the **directing-stickman-videos** skill, Code Engine style **B9**, native **9:16**, English, captions, music and sound on. When `narration.wav` exists, copy it into the render project as its voice track (`voice.path`) and do not generate speech again; it is the owner's authorized voice, and the B9 rules honor an explicit voice choice. Build the word-burst captions from `narration.words.json`, so they land on the spoken words. Without it, use narration from `script.md` and the configured skill voice. Keep the project folder outside the installed skill, for example `pipeline/work/renders/<job>/`.
 
 - First video of a new series: follow the skill's 20-second preview step and get the owner's OK on the look.
@@ -133,7 +124,5 @@ python3 -m vidpipe qa <job> --fail --notes "<what to fix>"        # sends it bac
 ```
 
 ## 6. Posting
-
-Once every job of the day has passed QA, run `python3 -m vidpipe site push` so the new calculator pages go live; `publish` refuses to post a video until its page answers.
 
 Do not post from this routine. Posting is done by the scheduled `python3 -m vidpipe publish` job, which posts `checked` jobs within each platform's daily cap. Finish by printing `python3 -m vidpipe status`.

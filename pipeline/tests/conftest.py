@@ -45,7 +45,6 @@ def cfg(tmp_path):
     data = copy.deepcopy(DEFAULTS)
     data["workdir"] = str(tmp_path / "work")
     data["ideas"]["trends"]["enabled"] = False  # tests opt in, so nothing touches the network
-    data["site"]["require_page"] = False  # the calculator-page gate has its own tests (test_site.py)
     env = {
         "YOUTUBE_API_KEY": "k", "YT_CLIENT_ID": "cid", "YT_CLIENT_SECRET": "cs", "YT_REFRESH_TOKEN": "rt",
         "IG_USER_ID": "17841", "IG_ACCESS_TOKEN": "igt",

@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 from datetime import datetime, timezone
 
 import pytest
@@ -267,11 +266,7 @@ def test_env_file_roundtrip(tmp_path):
 
 
 def test_cli_flow(tmp_path, monkeypatch, capsys):
-    site_dir = tmp_path / "site"
-    site_dir.mkdir()
-    (site_dir / "site.json").write_text((Path(__file__).resolve().parents[2] / "site" / "site.json").read_text())
-    (tmp_path / "config.json").write_text(json.dumps({"workdir": "work", "ideas": {"trends": {"enabled": False}},
-                                                      "site": {"root": "site"}}))
+    (tmp_path / "config.json").write_text(json.dumps({"workdir": "work", "ideas": {"trends": {"enabled": False}}}))
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("VIDPIPE_ENV_FILE", str(tmp_path / "none.env"))
     monkeypatch.delenv("YOUTUBE_API_KEY", raising=False)
@@ -289,11 +284,24 @@ def test_cli_flow(tmp_path, monkeypatch, capsys):
     video.write_bytes(b"x")
     assert main(["attach", job_id, str(video)]) == 0
     assert main(["qa", job_id, "--pass", "--skip-probe", "--notes", "hook ok"]) == 0
-    assert main(["publish", "--dry-run"]) == 1  # no calculator page yet
-    assert main(["site", "add", job_id, "payoff", "--amount", "3000", "--rate", "22", "--payment", "90"]) == 0
-    assert "code 101" in capsys.readouterr().out
     assert main(["publish", "--dry-run"]) == 0
     assert main(["status"]) == 0
     out = capsys.readouterr().out
     assert "checked" in out
     assert Config.load(tmp_path / "config.json").workdir == tmp_path / "work"
+
+
+def test_publish_max_spreads_videos_over_runs(cfg, queue, tmp_path):
+    for i in range(3):
+        job = queue.create(f"Video {i}")
+        job.data["publish"] = {"title": f"Video {i}"}
+        job.save()
+        video = tmp_path / f"v{i}.mp4"
+        video.write_bytes(b"\0")
+        queue.attach_video(job, video)
+        job.set_status("checked")
+    up = {p: (lambda c, j, v: {"id": j.id}) for p in ("youtube", "instagram", "tiktok")}
+    publish.run(cfg, queue, uploaders=up, max_jobs=1)
+    assert len(queue.all("published")) == 1
+    publish.run(cfg, queue, uploaders=up, max_jobs=1)
+    assert len(queue.all("published")) == 2

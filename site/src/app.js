@@ -1,62 +1,75 @@
 {
 const P = JSON.parse(document.getElementById('page').textContent);
 const $ = id => document.getElementById(id);
-const usd = x => '$' + Math.round(x).toLocaleString('en-US');
-const yrs = m => { const y = Math.floor(m / 12), r = m % 12;
-  return [y ? y + (y > 1 ? ' years' : ' year') : '', r ? r + (r > 1 ? ' months' : ' month') : ''].filter(Boolean).join(' ') || '0 months'; };
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const bar = (lab, val, parts) => `<div class="row"><b><span>${esc(lab)}</span><span>${esc(val)}</span></b><div class="trk">${parts.map(([w, c]) => `<i class="${c}" style="width:${Math.max(0, Math.min(100, w))}%"></i>`).join('')}</div></div>`;
+const esc = H.esc;
+const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
+const copy = async (text, msg) => { try { await navigator.clipboard.writeText(text); msg.textContent = 'Copied.'; } catch (e) { msg.textContent = text; } };
 
-const DEFS = {
-  grow: { fields: [['monthly', 'Each month ($)', 200], ['rate', 'Yearly return (%)', 7], ['years', 'Years', 30], ['lump', 'Starting amount ($)', 0], ['inflation', 'Inflation (%)', 3]],
-    run(v) { const g = CALC.grow(v.monthly, v.rate, Math.max(1, v.years), v.lump), r = CALC.real(g.value, v.inflation, v.years), p = g.value ? g.paid / g.value * 100 : 0;
-      return { lead: `In ${v.years} years you'd have about`, big: usd(g.value), red: 1,
-        sub: `You put in ${usd(g.paid)}. In today's dollars that's about ${usd(r.value)}.`,
-        bars: bar('What you put in', usd(g.paid), [[p, 'k']]) + bar('Growth on top', usd(g.growth), [[p, ''], [100 - p, 'g']]),
-        copy: `${usd(v.monthly)} a month at ${v.rate}% for ${v.years} years: ${usd(g.value)} (${usd(g.paid)} put in).` }; } },
-  payoff: { fields: [['amount', 'Balance ($)', 5000], ['rate', 'Interest rate (APR %)', 22], ['payment', 'You pay each month ($)', 150], ['extra', 'Extra to try ($)', 100]],
-    run(v) { const a = CALC.payoff(v.amount, v.rate, v.payment), c = CALC.payoff(v.amount, v.rate, v.payment + v.extra);
-      if (!isFinite(a.months)) return { lead: 'Debt-free in', big: 'Never', sub: `${usd(v.payment)} doesn't cover the ${usd(v.amount * v.rate / 1200)} of interest added each month.`, bars: '',
-        copy: `${usd(v.amount)} at ${v.rate}%: paying ${usd(v.payment)} a month never pays it off.` };
-      let h = bar(`Paying ${usd(v.payment)}`, `${a.months} months, ${usd(a.interest)} interest`, [[100, 'k']]);
-      if (v.extra > 0 && isFinite(c.months)) h += bar(`Paying ${usd(v.payment + v.extra)}`, `${c.months} months, ${usd(c.interest)} interest`, [[c.months / a.months * 100, 'g']]) +
-        `<p class="note"><b>The extra ${usd(v.extra)} a month saves ${usd(a.interest - c.interest)} and ${yrs(a.months - c.months)}.</b></p>`;
-      return { lead: 'Debt-free in', big: yrs(a.months), sub: `and ${usd(a.interest)} in interest.`, bars: h,
-        copy: `${usd(v.amount)} at ${v.rate}% paying ${usd(v.payment)}/mo: ${yrs(a.months)}, ${usd(a.interest)} interest.` }; } },
-  loan: { fields: [['amount', 'Loan amount ($)', 30000], ['rate', 'Interest rate (APR %)', 7], ['years', 'Years', 5]],
-    run(v) { const l = CALC.loan(v.amount, v.rate, Math.max(1 / 12, v.years)), t = l.payment * l.months, p = t ? v.amount / t * 100 : 0;
-      return { lead: 'Your monthly payment', big: usd(l.payment), sub: `Over ${v.years} years you pay ${usd(t)}, of which ${usd(l.interest)} is interest.`,
-        bars: bar('The loan', usd(v.amount), [[p, 'k']]) + bar('Interest on top', usd(l.interest), [[p, ''], [100 - p, 'g']]),
-        copy: `${usd(v.amount)} at ${v.rate}% for ${v.years} years: ${usd(l.payment)} a month, ${usd(l.interest)} interest.` }; } },
-  inflation: { fields: [['amount', 'Amount in the future ($)', 100000], ['rate', 'Inflation (%)', 3], ['years', 'Years from now', 30]],
-    run(v) { const r = CALC.real(v.amount, v.rate, v.years), p = v.amount ? r.value / v.amount * 100 : 0;
-      return { lead: "In today's money that's about", big: usd(r.value), red: 1, sub: `${usd(v.amount)} in ${v.years} years, at ${v.rate}% inflation a year.`,
-        bars: bar('The number on paper', usd(v.amount), [[100, 'k']]) + bar('What it really buys', usd(r.value), [[p, 'g']]),
-        copy: `${usd(v.amount)} in ${v.years} years at ${v.rate}% inflation buys what ${usd(r.value)} buys today.` }; } },
-  double: { fields: [['rate', 'Yearly rate (%)', 8], ['amount', 'Starting amount ($)', 1000]],
-    run(v) { const r = Math.max(0.1, v.rate), d = CALC.double(r); let h = '', n = 0, t = 0; const end = v.amount * 2 ** Math.floor(30 / d.years);
-      while (t + d.years <= 30.0001 && n < 12) { n++; t += d.years; const val = v.amount * 2 ** n; h += bar(`Year ${t.toFixed(1)}`, usd(val), [[end ? val / end * 100 : 0, n % 2 ? 'g' : 'k']]); }
-      return { lead: 'Money (or debt) doubles in about', big: d.years.toFixed(1) + ' years', red: 1, sub: `The Rule of 72 says ${d.rule.toFixed(1)}. Exact, with yearly compounding: ${d.years.toFixed(1)}.`,
-        bars: h ? `<p class="note">${usd(v.amount)} left alone at ${r}% over 30 years:</p>` + h : '',
-        copy: `At ${r}%, money (or debt) doubles in about ${d.years.toFixed(1)} years. Rule of 72 says ${d.rule.toFixed(1)}.` }; } }
-};
-
-let last = '';
-const D = DEFS[P.calc];
-if (D) {
-  const box = $('calc'), inp = Object.assign({}, ...D.fields.map(f => ({ [f[0]]: f[2] })), P.inputs || {});
-  box.innerHTML = `<div class="lead" id="lead"></div><div class="big" id="big"></div><p class="sub" id="sub"></p>
-    <div class="f">${D.fields.map(([k, lab]) => `<label>${esc(lab)}<input id="i-${k}" type="number" inputmode="decimal" step="any" min="0" value="${esc(inp[k])}"></label>`).join('')}</div>
-    <div id="bars"></div><div class="act"><button id="copy">Copy my result</button><button id="reset" class="ghost">Back to the video's numbers</button><span id="msg">Paste it in the comments.</span></div>`;
-  const read = () => Object.assign({}, ...D.fields.map(([k]) => ({ [k]: Math.max(0, parseFloat($('i-' + k).value) || 0) })));
-  const draw = () => { const o = D.run(read()); $('lead').textContent = o.lead; $('big').textContent = o.big; $('big').className = 'big' + (o.red ? ' r' : '');
-    $('sub').textContent = o.sub; $('bars').innerHTML = o.bars; last = o.copy + (P.code ? ` (code ${P.code})` : ''); };
-  box.addEventListener('input', draw);
-  $('reset').addEventListener('click', () => { for (const [k] of D.fields) $('i-' + k).value = inp[k]; draw(); });
-  $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(last); $('msg').textContent = 'Copied. Paste it in the comments.'; } catch (e) { $('msg').textContent = last; } });
+// ------------------------------------------------------------ calculator pages
+if (P.type === 'calc') {
+  const box = $('calc'), F = P.fields, today = H.iso(new Date());
+  const saved = store('c:' + P.slug) || {};
+  const def = k => { const f = F.find(f => f[0] === k); return f[2] === 'today' ? today : f[2]; };
+  for (const f of F) { const el = $('i-' + f[0]); if (el && saved[f[0]] != null && saved[f[0]] !== '') el.value = saved[f[0]]; else if (el && f[2] === 'today') el.value = today; }
+  const read = () => Object.assign({}, ...F.map(([k, , , kind]) => { const raw = $('i-' + k).value;
+    return { [k]: kind === 's' || kind === 'd' || kind === 't' || kind === 'x' ? raw : Math.max(0, parseFloat(raw) || 0) }; }));
+  let last = '';
+  const draw = () => { const v = read(), o = RUN[P.run](v);
+    $('lead').textContent = o.lead; $('big').textContent = o.big; $('big').className = 'big' + (o.red ? ' r' : '');
+    $('sub').textContent = o.sub || ''; $('bars').innerHTML = o.bars || ''; last = o.copy || ''; store('c:' + P.slug, v); };
+  box.addEventListener('input', draw); box.addEventListener('change', draw);
+  $('reset').addEventListener('click', () => { for (const f of F) $('i-' + f[0]).value = def(f[0]); draw(); });
+  $('copy').addEventListener('click', () => copy(last + ' ' + location.href.split('#')[0], $('msg')));
   draw();
 }
-const go = $('go');
-if (go) go.addEventListener('submit', e => { e.preventDefault(); const c = $('code').value.replace(/\D/g, '');
-  if ((P.codes || []).includes(c)) location.href = (P.root || '/') + c + '/'; else $('code-msg').textContent = c ? `No video with code ${c} yet. Check the last frame of the video.` : 'Type the number from the end of the video.'; });
+
+// ------------------------------------------------------------ unit converter
+const U = P.units;
+const toBase = CONV.toBase, fromBase = CONV.fromBase;
+const fmt = x => !isFinite(x) ? '–' : Math.abs(x) >= 1e12 || (x !== 0 && Math.abs(x) < 1e-6) ? x.toPrecision(6) : String(Number(x.toPrecision(10)));
+if (P.type === 'convert') {
+  const a = $('ca'), b = $('cb'), fa = $('fa'), fb = $('fb');
+  const conv = (src, dst, su, du) => { const x = parseFloat(src.value); dst.value = src.value === '' || !isFinite(x) ? '' : fmt(fromBase(U.units[du.value], toBase(U.units[su.value], x))); line(); };
+  const low = n => n.replace(/\s*\(.*?\)/g, '').split(' ').map(w => w.length > 1 && w === w.toUpperCase() ? w : w.toLowerCase()).join(' ');
+  const one = n => { n = low(n); const [h, ...t] = n.split(' per '), w = h.split(' '), l = w.pop();
+    return [...w, ({ feet: 'foot', inches: 'inch' })[l] || (l.endsWith('s') && l !== 'celsius' ? l.slice(0, -1) : l)].join(' ') + (t.length ? ' per ' + t.join(' per ') : ''); };
+  const name = (x, u) => Number(x) === 1 ? one(U.units[u][0]) : low(U.units[u][0]);
+  const line = () => { const x = parseFloat(a.value); $('cline').textContent = isFinite(x) && b.value !== '' ? `${fmt(x)} ${name(x, fa.value)} = ${b.value} ${name(b.value, fb.value)}` : ''; };
+  a.addEventListener('input', () => conv(a, b, fa, fb)); b.addEventListener('input', () => conv(b, a, fb, fa));
+  fa.addEventListener('change', () => conv(a, b, fa, fb)); fb.addEventListener('change', () => conv(a, b, fa, fb));
+  $('swap').addEventListener('click', () => { const t = fa.value; fa.value = fb.value; fb.value = t; conv(a, b, fa, fb); });
+  conv(a, b, fa, fb);
+}
+
+// ------------------------------------------------------------ keypad calculator
+const kp = $('keypad');
+if (kp) {
+  const d = $('kd'), r = $('kr'), hist = $('kh');
+  let deg = store('kp:deg') !== false, H2 = store('kp:hist') || [];
+  const live = () => { try { r.textContent = d.value.trim() ? '= ' + EXPR.show(EXPR.evaluate(d.value, deg)) : ''; } catch (e) { r.textContent = ''; } };
+  const drawHist = () => { hist.innerHTML = H2.slice(-5).reverse().map(h => `<li><button type="button" data-e="${esc(h[0])}">${esc(h[0])} = <b>${esc(h[1])}</b></button></li>`).join(''); };
+  const ins = t => { const s = d.selectionStart ?? d.value.length, e = d.selectionEnd ?? d.value.length; d.value = d.value.slice(0, s) + t + d.value.slice(e); d.focus(); d.setSelectionRange(s + t.length, s + t.length); live(); };
+  const equals = () => { try { const v = EXPR.show(EXPR.evaluate(d.value, deg)); if (d.value.trim()) { H2.push([d.value, v]); H2 = H2.slice(-20); store('kp:hist', H2); drawHist(); } d.value = v === 'Error' ? '' : v; r.textContent = v === 'Error' ? 'Error' : ''; } catch (e) { r.textContent = 'Check the brackets and signs'; } };
+  kp.addEventListener('click', e => { const k = e.target.closest('button'); if (!k) return; const v = k.dataset.k;
+    if (v === '=') equals(); else if (v === 'C') { d.value = ''; live(); } else if (v === 'del') { d.value = d.value.slice(0, -1); live(); }
+    else if (v === 'deg') { deg = !deg; store('kp:deg', deg); k.textContent = deg ? 'Deg' : 'Rad'; live(); }
+    else if (v === 'sci') { kp.classList.toggle('sci'); k.setAttribute('aria-pressed', kp.classList.contains('sci')); }
+    else if (v) ins(v); });
+  hist.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { d.value = b.dataset.e; live(); } });
+  d.addEventListener('input', live);
+  d.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === '=') { e.preventDefault(); equals(); } else if (e.key === 'Escape') { d.value = ''; live(); } });
+  const dk = kp.querySelector('[data-k=deg]'); if (dk) dk.textContent = deg ? 'Deg' : 'Rad';
+  drawHist();
+}
+
+// ------------------------------------------------------------ search
+const q = $('q');
+if (q && P.items) {
+  const out = $('qr');
+  const run = () => { const t = q.value.trim().toLowerCase(); if (!t) { out.innerHTML = ''; return; }
+    const words = t.split(/\s+/), hits = P.items.filter(it => words.every(w => it.k.includes(w))).slice(0, 8);
+    out.innerHTML = hits.length ? hits.map(it => `<li><a href="${esc(it.u)}">${esc(it.n)}</a></li>`).join('') : '<li class="note">No match. Try a shorter word.</li>'; };
+  q.addEventListener('input', run);
+  $('search').addEventListener('submit', e => { e.preventDefault(); const a = out.querySelector('a'); if (a) location.href = a.href; });
+}
 }

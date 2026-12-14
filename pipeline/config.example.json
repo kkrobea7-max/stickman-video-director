@@ -66,12 +66,6 @@
     },
     "disclose_synthetic": true
   },
-  "site": {
-    "root": "",
-    "base_url": "",
-    "require_page": true,
-    "check_live": true
-  },
   "disclaimer": "Educational only, not financial advice. Do your own research.",
   "hashtags": [
     "#personalfinance",

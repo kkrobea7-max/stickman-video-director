@@ -56,7 +56,7 @@ BUFFER_TIKTOK_CHANNEL_ID=...
 | Morning | Run the [producer routine](routines/produce.md) in Claude Code | Claude |
 | When it stops | Open `work/review/<date>.md` (from `vidpipe review`), then `python3 -m vidpipe approve <job>` (or tell Claude "approve it") | **You, ~10 min** |
 | Same session | Claude renders, checks and marks jobs `checked` | Claude |
-| 3 times a day | `python3 -m vidpipe publish` on a schedule (each platform's `daily_cap` is 3) | cron / scheduled task |
+| 3 times a day | `python3 -m vidpipe publish --max 1` on a schedule (each platform's `daily_cap` is 3) | cron / scheduled task |
 | Sunday | Run the [weekly review](routines/weekly-review.md) | Claude + 2 min of TikTok numbers from you |
 
 Example crontab (times are your local time; finance content tends to do well around commutes and lunch, then let your own report decide):
@@ -81,17 +81,15 @@ Example crontab (times are your local time; finance content tends to do well aro
 | `voice <job> [--no-verify]` | Narrates an approved job with VoiceStudio: `narration.wav`, a read-back word check and `narration.words.json` word timings. Exit 4 when the take doesn't match the script, 3 when VoiceStudio isn't running |
 | `voices` | Lists your VoiceStudio voice profiles |
 | `calc grow\|loan\|payoff\|inflation\|double ... [--job J]` | Recomputes a worked money number; `--job` records it in the job's `math.md`, which the review digest shows |
-| `site add <job> <grow\|payoff\|loan\|inflation\|double> --... [--series S]` | Gives the video its calculator page (`site/videos/<code>.json`) with its numbers filled in, prints the code to say on the last frame and adds "link in bio, code N" to every caption |
-| `site skip <job>` / `site build` / `site push` | No page for a video without maths / build `site/dist` locally / commit and push new pages so Cloudflare Pages publishes them |
 | `attach <job> <mp4>` | Attaches the render, job becomes `rendered` |
 | `qa <job> --pass/--fail --notes` | Records QA; `--pass` also checks 9:16, 5 to 180 s and audio with ffprobe |
-| `publish [--dry-run] [--only youtube,instagram,tiktok] [--job J] [--max N]` | Posts `checked` jobs within each platform's `daily_cap`, at most N videos per run; holds any video whose calculator page isn't live |
+| `publish [--dry-run] [--only youtube,instagram,tiktok] [--job J] [--max N]` | Posts `checked` jobs within each platform's `daily_cap`, at most N videos per run |
 | `report [--days 7]` | Pulls YouTube and Instagram stats (TikTok from `work/tiktok_stats.csv`) and ranks videos |
 | `auth youtube` / `buffer-channels` / `doctor` | Setup helpers |
 
-## Calculator site (link in bio)
+## Calculator website (link in bio)
 
-`site/` is a free static site for Cloudflare Pages: the bio-link landing shows the latest 3 videos, a box for the code each video ends on, every calculator and every series. Each video gets its own page at `/<code>/` with its numbers already in, so a viewer who saw it days ago still lands on the right maths. `publish` holds any video whose page isn't live yet. See [site/README.md](../site/README.md) for the one-time Cloudflare setup.
+`site/` is a free calculator and unit-converter website for Cloudflare Pages. Point each platform's bio at the finance calculator your videos use most (for example `/finance/credit-card-payoff/`), or at the finance section. See [site/README.md](../site/README.md).
 
 ## Finance guardrails
 
