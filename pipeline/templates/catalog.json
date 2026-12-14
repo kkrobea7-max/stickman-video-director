@@ -1,0 +1,57 @@
+{
+  "about": "Video looks vidpipe rotates between so consecutive videos don't share one template. kind 'kit' renders with templates/kit/render.py from a scene written for the job (copy the template's example.py); kind 'skill' renders with the directing-stickman-videos skill in the named style. 'fits' words are matched against the job's topic and narration to pick the look that suits the story.",
+  "templates": [
+    {
+      "id": "whiteboard",
+      "name": "Whiteboard",
+      "kind": "kit",
+      "example": "whiteboard/example.py",
+      "look": "One black pen draws, labels and drags a growing diagram on near-white paper; red accent; Caveat handwriting; static captions under the drawing.",
+      "music": "bgm-easy-lemon",
+      "fits": ["compare", "versus", "vs", "steps", "process", "budget", "plan", "how", "difference", "explain", "rule", "breakdown", "split"]
+    },
+    {
+      "id": "night-tower",
+      "name": "Night time-lapse",
+      "kind": "kit",
+      "example": "night-tower/example.py",
+      "look": "Night sky turning to dawn; coins stack into a tower that the camera rises with; silver = what you put in, gold = growth; Nunito; lower-third captions with the spoken word in gold.",
+      "music": "bgm-morning",
+      "fits": ["compound", "invest", "investing", "retire", "retirement", "save", "saving", "savings", "grow", "growth", "401k", "ira", "roth", "index", "years", "wait", "early", "time", "habit"]
+    },
+    {
+      "id": "paper-investigation",
+      "name": "Statement investigation",
+      "kind": "kit",
+      "example": "paper-investigation/example.py",
+      "look": "A paper document on a dark desk; the camera pushes and pans across it; highlighter, red and blue pen, crossed-off month grids, a rubber stamp; JetBrains Mono; black label-tape captions at the top.",
+      "music": "bgm-investigations",
+      "fits": ["credit", "card", "statement", "fee", "fees", "debt", "apr", "loan", "mortgage", "payoff", "minimum", "payment", "bill", "contract", "fine", "print", "tax", "paycheck", "score", "receipt", "interest"]
+    },
+    {
+      "id": "kinetic-type",
+      "name": "Kinetic type",
+      "kind": "kit",
+      "example": "kinetic-type/example.py",
+      "look": "Full-bleed flat colour fields (green money, red debt, black, cream); huge Anton words slam in; hard cuts every 1-3 s; blocks split in two; outlined Archivo Black captions.",
+      "music": "bgm-cipher",
+      "fits": ["rule", "72", "double", "doubling", "myth", "percent", "formula", "math", "ratio", "50/30/20", "number", "fast", "quick", "trick", "estimate", "list"]
+    },
+    {
+      "id": "b3-retro-tv",
+      "name": "Retro TV (stickman skill B3)",
+      "kind": "skill",
+      "style": "B3",
+      "look": "Dark screens, glowing figures and subtle TV scanlines.",
+      "fits": ["history", "fact", "facts", "story", "origin", "scam", "why", "invented", "mystery", "secret", "banned"]
+    },
+    {
+      "id": "b10-slice-of-life",
+      "name": "Slice of life (stickman skill B10)",
+      "kind": "skill",
+      "style": "B10",
+      "look": "White figures act out everyday choices in a cool night scene or a warm interior.",
+      "fits": ["coffee", "subscription", "subscriptions", "impulse", "spend", "spending", "phone", "daily", "everyday", "rent", "groceries", "lifestyle", "choice", "choices"]
+    }
+  ]
+}

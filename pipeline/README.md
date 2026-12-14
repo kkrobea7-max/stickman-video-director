@@ -3,7 +3,7 @@
 A near-automatic loop that finds what is working in finance short video, has Claude Code script and render new videos with the stickman skill, and posts them to **YouTube Shorts, Instagram Reels and TikTok**. Free by default. The only human step is approving scripts.
 
 ```
-ideas  ->  study (watch)  ->  hunt angles + script + raise the bar  ->  review digest  ->  YOU APPROVE  ->  voice (VoiceStudio)  ->  render (stickman B9)  ->  QA (watch + ffprobe)  ->  publish  ->  weekly report
+ideas  ->  study (watch)  ->  hunt angles + script + raise the bar  ->  review digest  ->  YOU APPROVE  ->  voice (VoiceStudio)  ->  render (rotating looks)  ->  QA (watch + ffprobe)  ->  publish  ->  weekly report
 ```
 
 `vidpipe` itself is stdlib-only Python 3.10+. It keeps the queue, finds ideas, checks finance compliance, posts and reports. Claude Code does the creative steps by following [`routines/produce.md`](routines/produce.md).
@@ -82,10 +82,16 @@ Example crontab (times are your local time; finance content tends to do well aro
 | `voices` | Lists your VoiceStudio voice profiles |
 | `calc grow\|loan\|payoff\|inflation\|double ... [--job J]` | Recomputes a worked money number; `--job` records it in the job's `math.md`, which the review digest shows |
 | `attach <job> <mp4>` | Attaches the render, job becomes `rendered` |
-| `qa <job> --pass/--fail --notes` | Records QA; `--pass` also checks 9:16, 5 to 180 s and audio with ffprobe |
+| `template list` / `template pick <job> [--set ID]` | Lists the video looks, or picks one for a job: never one of the last two looks, and the one that best fits the story ([templates](templates/README.md)) |
+| `qa <job> --pass/--fail --notes` | Records QA; `--pass` also checks 9:16, 5 to 180 s and audio with ffprobe, and runs the freshness gate |
+| `fresh <job>` | Checks the render doesn't look like a copy of the last few videos (colour, layout, cut rhythm; fails at 0.5) |
 | `publish [--dry-run] [--only youtube,instagram,tiktok] [--job J] [--max N]` | Posts `checked` jobs within each platform's `daily_cap`, at most N videos per run |
 | `report [--days 7]` | Pulls YouTube and Instagram stats (TikTok from `work/tiktok_stats.csv`) and ranks videos |
 | `auth youtube` / `buffer-channels` / `doctor` | Setup helpers |
+
+## Video looks
+
+Videos rotate between looks so the channel never feels like one template: the original whiteboard, a night time-lapse, a paper-statement investigation, kinetic type, and two stickman skill styles (B3 Retro TV, B10 Slice of life). `vidpipe template pick` chooses per job and `qa --pass` blocks a render that looks too much like a recent one. See [templates/README.md](templates/README.md).
 
 ## Calculator website (link in bio)
 

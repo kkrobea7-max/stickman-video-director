@@ -52,6 +52,8 @@ DEFAULTS: dict = {
         },
     },
     "style": {"stickman_style": "B9", "ratio": "9:16", "target_seconds": 40},
+    # Looks rotate per video (templates/catalog.json); see vidpipe/templates.py.
+    "templates": {"enabled": True, "avoid_recent": 2, "gate": 0.5, "include": [], "exclude": []},
     # Retention lint for script.md (vidpipe/scriptlint.py). Warnings only: they never block approval.
     "script": {"min_words": 70, "max_words": 120, "max_hook_words": 15, "words_per_minute": 160},
     # Narration (vidpipe/voice.py). "voicestudio": your local VoiceStudio app voices the approved
