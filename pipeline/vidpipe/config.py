@@ -54,6 +54,25 @@ DEFAULTS: dict = {
     "style": {"stickman_style": "B9", "ratio": "9:16", "target_seconds": 40},
     # Retention lint for script.md (vidpipe/scriptlint.py). Warnings only: they never block approval.
     "script": {"min_words": 70, "max_words": 120, "max_hook_words": 15, "words_per_minute": 160},
+    # Narration (vidpipe/voice.py). "voicestudio": your local VoiceStudio app voices the approved
+    # script (set voicestudio.voice to your cloned voice profile's name). "skill": the stickman
+    # skill makes the speech itself (Kokoro by default). Both are free.
+    "voice": {
+        "engine": "voicestudio",
+        "voicestudio": {
+            "base_url": "http://localhost:3900",
+            "voice": "",
+            "model": "omnivoice",
+            "speed": 1.0,
+            "language": "en",
+            "instructions": "",
+            "timeout": 900,
+        },
+        # Read the take back with VoiceStudio's local Whisper; flag it over this word error rate.
+        "verify": {"enabled": True, "max_word_error": 0.08},
+        # A cloned voice is synthetic media: tick YouTube's "altered or synthetic content" box.
+        "disclose_synthetic": True,
+    },
     "disclaimer": "Educational only, not financial advice. Do your own research.",
     "hashtags": ["#personalfinance", "#money", "#moneytips", "#financetips"],
     "platforms": {
@@ -73,6 +92,7 @@ SECRET_KEYS = (
     "BUFFER_API_KEY",
     "BUFFER_ORG_ID",
     "BUFFER_TIKTOK_CHANNEL_ID",
+    "OMNIVOICE_API_KEY",
 )
 
 

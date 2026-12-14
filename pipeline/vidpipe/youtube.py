@@ -49,7 +49,8 @@ def upload(cfg, job, video: Path, token: str | None = None) -> dict:
         "status": {
             "privacyStatus": pcfg.get("privacy", "public"),
             "selfDeclaredMadeForKids": False,
-            "containsSyntheticMedia": bool(pcfg.get("contains_synthetic_media", False)),
+            "containsSyntheticMedia": bool(pcfg.get("contains_synthetic_media", False)
+                                           or job.data.get("narration", {}).get("synthetic")),
         },
     }
     if job.data.get("publish", {}).get("publish_at"):

@@ -51,6 +51,21 @@
     "max_hook_words": 15,
     "words_per_minute": 160
   },
+  "voice": {
+    "engine": "voicestudio",
+    "voicestudio": {
+      "base_url": "http://localhost:3900",
+      "voice": "",
+      "model": "omnivoice",
+      "speed": 1.0,
+      "language": "en"
+    },
+    "verify": {
+      "enabled": true,
+      "max_word_error": 0.08
+    },
+    "disclose_synthetic": true
+  },
   "disclaimer": "Educational only, not financial advice. Do your own research.",
   "hashtags": [
     "#personalfinance",

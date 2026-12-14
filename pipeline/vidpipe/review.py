@@ -60,6 +60,12 @@ def write(cfg, queue, now: datetime | None = None) -> tuple[Path, list[dict]]:
             f"- **Caption:** {pub.get('caption') or pub.get('description', '')}",
             f"- **Hashtags:** {' '.join(pub.get('hashtags', []))}",
         ]
+        if job.path("math.md").exists():
+            checked = [ln[2:] for ln in job.path("math.md").read_text(encoding="utf-8").splitlines()
+                       if ln.startswith("- ")]
+            lines += ["- **Numbers checked:**"] + [f"  - {c}" for c in checked]
+        else:
+            lines.append("- **Numbers checked:** none yet (run `python3 -m vidpipe calc ... --job` for each worked number)")
         if job.path("candidates.md").exists():
             lines.append(f"- **Other angles considered:** `{job.path('candidates.md')}`")
         if r["findings"]:
