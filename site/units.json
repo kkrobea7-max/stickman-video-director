@@ -1,0 +1,37 @@
+{
+ "length": {"name": "Length", "base": "metre", "units": {
+  "mm": ["Millimetres", 0.001], "cm": ["Centimetres", 0.01], "m": ["Metres", 1], "km": ["Kilometres", 1000],
+  "in": ["Inches", 0.0254], "ft": ["Feet", 0.3048], "yd": ["Yards", 0.9144], "mi": ["Miles", 1609.344], "nmi": ["Nautical miles", 1852]}},
+ "weight": {"name": "Weight and mass", "base": "kilogram", "units": {
+  "mg": ["Milligrams", 0.000001], "g": ["Grams", 0.001], "kg": ["Kilograms", 1], "t": ["Metric tonnes", 1000],
+  "oz": ["Ounces", 0.028349523125], "lb": ["Pounds", 0.45359237], "st": ["Stone", 6.35029318], "ton": ["US tons", 907.18474]}},
+ "volume": {"name": "Volume", "base": "litre", "units": {
+  "ml": ["Millilitres", 0.001], "l": ["Litres", 1], "m3": ["Cubic metres", 1000],
+  "tsp": ["US teaspoons", 0.00492892159375], "tbsp": ["US tablespoons", 0.01478676478125], "floz": ["US fluid ounces", 0.0295735295625],
+  "cup": ["US cups", 0.2365882365], "pt": ["US pints", 0.473176473], "qt": ["US quarts", 0.946352946], "gal": ["US gallons", 3.785411784],
+  "impgal": ["Imperial gallons", 4.54609]}},
+ "temperature": {"name": "Temperature", "base": "kelvin", "units": {
+  "c": ["Celsius", [1, 273.15]], "f": ["Fahrenheit", [0.5555555555555556, 255.37222222222223]], "k": ["Kelvin", [1, 0]]}},
+ "area": {"name": "Area", "base": "square metre", "units": {
+  "cm2": ["Square centimetres", 0.0001], "m2": ["Square metres", 1], "ha": ["Hectares", 10000], "km2": ["Square kilometres", 1000000],
+  "in2": ["Square inches", 0.00064516], "ft2": ["Square feet", 0.09290304], "yd2": ["Square yards", 0.83612736],
+  "acre": ["Acres", 4046.8564224], "mi2": ["Square miles", 2589988.110336]}},
+ "speed": {"name": "Speed", "base": "metre per second", "units": {
+  "mps": ["Metres per second", 1], "kmh": ["Kilometres per hour", 0.2777777777777778], "mph": ["Miles per hour", 0.44704],
+  "kn": ["Knots", 0.5144444444444445], "fps": ["Feet per second", 0.3048]}},
+ "time": {"name": "Time", "base": "second", "units": {
+  "s": ["Seconds", 1], "min": ["Minutes", 60], "h": ["Hours", 3600], "day": ["Days", 86400], "week": ["Weeks", 604800],
+  "month": ["Months (average)", 2629746], "year": ["Years (average)", 31556952]}},
+ "data": {"name": "Data storage", "base": "byte", "units": {
+  "bit": ["Bits", 0.125], "b": ["Bytes", 1], "kb": ["Kilobytes", 1000], "mb": ["Megabytes", 1000000], "gb": ["Gigabytes", 1000000000],
+  "tb": ["Terabytes", 1000000000000], "kib": ["Kibibytes", 1024], "mib": ["Mebibytes", 1048576], "gib": ["Gibibytes", 1073741824]}},
+ "energy": {"name": "Energy", "base": "joule", "units": {
+  "j": ["Joules", 1], "kj": ["Kilojoules", 1000], "cal": ["Calories", 4.184], "kcal": ["Kilocalories (food calories)", 4184],
+  "wh": ["Watt-hours", 3600], "kwh": ["Kilowatt-hours", 3600000], "btu": ["BTU", 1055.05585262]}},
+ "pressure": {"name": "Pressure", "base": "pascal", "units": {
+  "pa": ["Pascals", 1], "kpa": ["Kilopascals", 1000], "bar": ["Bar", 100000], "psi": ["PSI", 6894.757293168361],
+  "atm": ["Atmospheres", 101325], "mmhg": ["Millimetres of mercury", 133.322387415]}},
+ "fuel": {"name": "Fuel economy", "base": "kilometre per litre", "units": {
+  "mpg": ["Miles per US gallon", 0.42514370749052], "mpguk": ["Miles per imperial gallon", 0.35400618995], "kml": ["Kilometres per litre", 1],
+  "l100km": ["Litres per 100 km", [100]]}}
+}

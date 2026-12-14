@@ -56,14 +56,15 @@ BUFFER_TIKTOK_CHANNEL_ID=...
 | Morning | Run the [producer routine](routines/produce.md) in Claude Code | Claude |
 | When it stops | Open `work/review/<date>.md` (from `vidpipe review`), then `python3 -m vidpipe approve <job>` (or tell Claude "approve it") | **You, ~10 min** |
 | Same session | Claude renders, checks and marks jobs `checked` | Claude |
-| 2 to 3 times a day | `python3 -m vidpipe publish` on a schedule | cron / scheduled task |
+| 3 times a day | `python3 -m vidpipe publish --max 1` on a schedule (each platform's `daily_cap` is 3) | cron / scheduled task |
 | Sunday | Run the [weekly review](routines/weekly-review.md) | Claude + 2 min of TikTok numbers from you |
 
 Example crontab (times are your local time; finance content tends to do well around commutes and lunch, then let your own report decide):
 
 ```cron
-30 7  * * *  cd ~/stickman-video-director/pipeline && python3 -m vidpipe publish >> work/publish.log 2>&1
-30 12 * * *  cd ~/stickman-video-director/pipeline && python3 -m vidpipe publish >> work/publish.log 2>&1
+30 7  * * *  cd ~/stickman-video-director/pipeline && python3 -m vidpipe publish --max 1 >> work/publish.log 2>&1
+30 12 * * *  cd ~/stickman-video-director/pipeline && python3 -m vidpipe publish --max 1 >> work/publish.log 2>&1
+0  19 * * *  cd ~/stickman-video-director/pipeline && python3 -m vidpipe publish --max 1 >> work/publish.log 2>&1
 0  9  * * 0  cd ~/stickman-video-director/pipeline && python3 -m vidpipe report  >> work/report.log 2>&1
 ```
 
@@ -82,9 +83,13 @@ Example crontab (times are your local time; finance content tends to do well aro
 | `calc grow\|loan\|payoff\|inflation\|double ... [--job J]` | Recomputes a worked money number; `--job` records it in the job's `math.md`, which the review digest shows |
 | `attach <job> <mp4>` | Attaches the render, job becomes `rendered` |
 | `qa <job> --pass/--fail --notes` | Records QA; `--pass` also checks 9:16, 5 to 180 s and audio with ffprobe |
-| `publish [--dry-run] [--only youtube,instagram,tiktok] [--job J]` | Posts `checked` jobs within each platform's `daily_cap` |
+| `publish [--dry-run] [--only youtube,instagram,tiktok] [--job J] [--max N]` | Posts `checked` jobs within each platform's `daily_cap`, at most N videos per run |
 | `report [--days 7]` | Pulls YouTube and Instagram stats (TikTok from `work/tiktok_stats.csv`) and ranks videos |
 | `auth youtube` / `buffer-channels` / `doctor` | Setup helpers |
+
+## Calculator website (link in bio)
+
+`site/` is a free calculator and unit-converter website for Cloudflare Pages. Point each platform's bio at the finance calculator your videos use most (for example `/finance/credit-card-payoff/`), or at the finance section. See [site/README.md](../site/README.md).
 
 ## Finance guardrails
 

@@ -289,3 +289,19 @@ def test_cli_flow(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "checked" in out
     assert Config.load(tmp_path / "config.json").workdir == tmp_path / "work"
+
+
+def test_publish_max_spreads_videos_over_runs(cfg, queue, tmp_path):
+    for i in range(3):
+        job = queue.create(f"Video {i}")
+        job.data["publish"] = {"title": f"Video {i}"}
+        job.save()
+        video = tmp_path / f"v{i}.mp4"
+        video.write_bytes(b"\0")
+        queue.attach_video(job, video)
+        job.set_status("checked")
+    up = {p: (lambda c, j, v: {"id": j.id}) for p in ("youtube", "instagram", "tiktok")}
+    publish.run(cfg, queue, uploaders=up, max_jobs=1)
+    assert len(queue.all("published")) == 1
+    publish.run(cfg, queue, uploaders=up, max_jobs=1)
+    assert len(queue.all("published")) == 2

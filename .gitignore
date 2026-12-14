@@ -10,3 +10,4 @@ autopilot-work/
 pipeline/work/
 pipeline/config.json
 .pytest_cache/
+site/dist/
