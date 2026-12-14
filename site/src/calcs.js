@@ -24,7 +24,7 @@ var MM = (function () {
     if (payment + extra <= bal * i + 1e-9) return { months: Infinity, interest: Infinity, rows: rows };
     for (var m = 1; m <= cap && bal > 1e-6; m++) {
       var c = bal * i, pay = Math.min(payment + extra, bal + c);
-      interest += c; bal = bal + c - pay;
+      interest += c; bal = bal + c - pay; if (bal < 1e-6) bal = 0;
       rows.push({ m: m, interest: c, principal: pay - c, paid: pay, balance: Math.max(0, bal) });
     }
     return { months: bal > 1e-6 ? Infinity : rows.length, interest: interest, rows: rows };

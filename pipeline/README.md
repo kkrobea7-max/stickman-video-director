@@ -89,7 +89,7 @@ Example crontab (times are your local time; finance content tends to do well aro
 
 ## Calculator website (link in bio)
 
-`site/` is a free calculator and unit-converter website for Cloudflare Pages. Point each platform's bio at the finance calculator your videos use most (for example `/finance/credit-card-payoff/`), or at the finance section. See [site/README.md](../site/README.md).
+`site/` is My Money Maths, a free money-calculator website for Cloudflare Pages. Point each platform's bio at the calculator your videos use most, for example `/credit-card-payoff/` or `/debt-payoff-planner/`. See [site/README.md](../site/README.md).
 
 ## Finance guardrails
 
