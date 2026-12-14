@@ -1,255 +1,277 @@
-// Every calculator's maths and result. Each RUN entry takes the field values and returns
-// {lead, big, red, sub, bars, copy, val}; `val` holds the raw numbers the tests check
-// (site/vectors.json). Field definitions, explanations and FAQs live in site/catalog.py.
-var H = (function () {
-  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  var num = function (x, d) { if (!isFinite(x)) return '–'; d = d == null ? 2 : d; var r = Number(x.toFixed(d)); return r.toLocaleString('en-US', { maximumFractionDigits: d }); };
-  var usd = function (x) { return isFinite(x) ? (x < 0 ? '-' : '') + '$' + Math.round(Math.abs(x)).toLocaleString('en-US') : '–'; };
-  var cents = function (x) { return isFinite(x) ? '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'; };
-  var yrs = function (m) { var y = Math.floor(m / 12), r = m % 12; return [y ? y + (y > 1 ? ' years' : ' year') : '', r ? r + (r > 1 ? ' months' : ' month') : ''].filter(Boolean).join(' ') || '0 months'; };
-  var bar = function (lab, val, parts) { return '<div class="row"><b><span>' + esc(lab) + '</span><span>' + esc(val) + '</span></b><div class="trk">' + parts.map(function (p) { return '<i class="' + p[1] + '" style="width:' + Math.max(0, Math.min(100, p[0])) + '%"></i>'; }).join('') + '</div></div>'; };
-  var split = function (a, b, la, lb, fa, fb) { var t = a + b, p = t ? a / t * 100 : 0; return bar(la, fa(a), [[p, 'k']]) + bar(lb, fb(b), [[p, ''], [100 - p, 'g']]); };
-  var date = function (s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
-  var iso = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  var nice = function (d) { return d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }); };
-  var DAY = 86400000;
-  var days = function (a, b) { return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY); };
-  return { esc: esc, num: num, usd: usd, cents: cents, yrs: yrs, bar: bar, split: split, date: date, iso: iso, nice: nice, days: days };
-})();
+// My Money Maths: all calculator maths. Pure functions, no DOM, so node can test them
+// (site/test_site.py checks them against site/vectors.json and pipeline/vidpipe/calc.py).
+// RUN[id](inputs) returns plain data that app.js turns into the page:
+//   {lead, big, tone, sub, rows:[{label, value, share, tone}], note, chart, table, share, val}
+// `val` holds the raw numbers the tests check. Nothing here touches HTML.
+var MM = (function () {
+  'use strict';
+  var fin = isFinite;
+  var usd = function (x) { return fin(x) ? (x < 0 ? '-' : '') + '$' + Math.round(Math.abs(x)).toLocaleString('en-US') : '–'; };
+  var cents = function (x) { return fin(x) ? (x < 0 ? '-' : '') + '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '–'; };
+  var pct = function (x, d) { return fin(x) ? Number(x.toFixed(d == null ? 1 : d)).toLocaleString('en-US') + '%' : '–'; };
+  var span = function (m) {
+    if (!fin(m)) return 'never';
+    var y = Math.floor(m / 12), r = m % 12;
+    return [y ? y + (y > 1 ? ' years' : ' year') : '', r ? r + (r > 1 ? ' months' : ' month') : ''].filter(Boolean).join(' ') || '0 months';
+  };
 
-var CALC = (function () {
+  // ------------------------------------------------------------------ engines
+  // Month-by-month amortization of a fixed payment (plus optional extra principal).
+  function amortize(principal, rate, payment, extra, cap) {
+    var i = rate / 1200, bal = principal, rows = [], interest = 0;
+    extra = extra || 0; cap = cap || 1200;
+    if (principal <= 0) return { months: 0, interest: 0, rows: rows };
+    if (payment + extra <= bal * i + 1e-9) return { months: Infinity, interest: Infinity, rows: rows };
+    for (var m = 1; m <= cap && bal > 1e-6; m++) {
+      var c = bal * i, pay = Math.min(payment + extra, bal + c);
+      interest += c; bal = bal + c - pay;
+      rows.push({ m: m, interest: c, principal: pay - c, paid: pay, balance: Math.max(0, bal) });
+    }
+    return { months: bal > 1e-6 ? Infinity : rows.length, interest: interest, rows: rows };
+  }
+  function payment(principal, rate, months) {
+    var i = rate / 1200;
+    return months <= 0 ? 0 : i ? principal * i / (1 - Math.pow(1 + i, -months)) : principal / months;
+  }
+  // Matches vidpipe.calc.payoff: months by formula, interest by walking the schedule.
+  function payoff(balance, rate, pay) {
+    var i = rate / 1200;
+    if (pay <= balance * i || pay <= 0) return { months: Infinity, interest: Infinity };
+    var months = i ? Math.ceil(-Math.log(1 - balance * i / pay) / Math.log(1 + i)) : Math.ceil(balance / pay);
+    var bal = balance, interest = 0;
+    for (var k = 0; k < months; k++) { var c = bal * i; interest += c; bal = bal + c - Math.min(pay, bal + c); }
+    return { months: months, interest: interest };
+  }
+  // Monthly deposits at month end, monthly compounding (as vidpipe.calc.future_value).
   function grow(monthly, rate, years, lump) {
     lump = lump || 0;
-    var n = Math.round(years * 12), i = rate / 100 / 12, g = Math.pow(1 + i, n);
+    var n = Math.round(years * 12), i = rate / 1200, g = Math.pow(1 + i, n);
     var value = lump * g + monthly * (i ? (g - 1) / i : n), paid = lump + monthly * n;
     return { value: value, paid: paid, growth: value - paid };
   }
+  function growSeries(monthly, rate, years, lump) {
+    var pts = [], put = [];
+    for (var y = 0; y <= years; y++) { var g = grow(monthly, rate, y, lump); pts.push([y, g.value]); put.push([y, g.paid]); }
+    return { value: pts, paid: put };
+  }
   function real(amount, inflation, years) { return { value: amount / Math.pow(1 + inflation / 100, years) }; }
-  function loan(principal, rate, years) {
-    var n = Math.round(years * 12), i = rate / 100 / 12;
-    var pay = n ? (i ? principal * i / (1 - Math.pow(1 + i, -n)) : principal / n) : 0;
-    return { payment: pay, interest: pay * n - principal, months: n };
-  }
-  function payoff(balance, rate, payment) {
-    var i = rate / 100 / 12;
-    if (payment <= balance * i || payment <= 0) return { months: Infinity, interest: Infinity };
-    var months = i ? Math.ceil(-Math.log(1 - balance * i / payment) / Math.log(1 + i)) : Math.ceil(balance / payment);
-    var bal = balance, interest = 0;
-    for (var k = 0; k < months; k++) { var c = bal * i; interest += c; bal = bal + c - Math.min(payment, bal + c); }
-    return { months: months, interest: interest };
-  }
   function double(rate) { return { years: Math.log(2) / Math.log(1 + rate / 100), rule: 72 / rate }; }
-  return { grow: grow, real: real, loan: loan, payoff: payoff, double: double };
-})();
+  // Several debts: pay every minimum, put the budget left over on one target debt
+  // (highest rate first = avalanche, smallest balance first = snowball). A paid-off
+  // debt's minimum rolls into the target, because the monthly budget stays the same.
+  function debtPlan(debts, extra, strategy, cap) {
+    cap = cap || 600;
+    var ds = debts.filter(function (d) { return d.balance > 0; }).map(function (d, k) {
+      return { name: d.name || 'Debt ' + (k + 1), bal: d.balance, i: d.rate / 1200, min: Math.max(0, d.min), done: 0, k: k };
+    });
+    var budget = ds.reduce(function (a, d) { return a + d.min; }, 0) + Math.max(0, extra);
+    var series = [[0, ds.reduce(function (a, d) { return a + d.bal; }, 0)]], interest = 0, m = 0;
+    var order = function () {
+      return ds.filter(function (d) { return d.bal > 1e-9; }).sort(strategy === 'snowball'
+        ? function (a, b) { return a.bal - b.bal || b.i - a.i || a.k - b.k; }
+        : function (a, b) { return b.i - a.i || a.bal - b.bal || a.k - b.k; });
+    };
+    while (m < cap && ds.some(function (d) { return d.bal > 1e-9; })) {
+      m++;
+      var left = budget;
+      ds.forEach(function (d) { if (d.bal > 1e-9) { var c = d.bal * d.i; interest += c; d.bal += c; } });
+      ds.forEach(function (d) { if (d.bal > 1e-9) { var p = Math.min(d.min, d.bal, left); d.bal -= p; left -= p; } });
+      order().forEach(function (d) { var p = Math.min(d.bal, left); d.bal -= p; left -= p; });
+      ds.forEach(function (d) { if (d.bal <= 1e-9 && !d.done) { d.bal = 0; d.done = m; } });
+      series.push([m, ds.reduce(function (a, d) { return a + d.bal; }, 0)]);
+      if (m > 3 && series[m][1] >= series[m - 3][1] - 1e-9) return { months: Infinity, interest: Infinity, series: series, order: [] };
+    }
+    var open = ds.some(function (d) { return d.bal > 1e-9; });
+    return { months: open ? Infinity : m, interest: open ? Infinity : interest, series: series,
+      order: ds.slice().sort(function (a, b) { return a.done - b.done; }).map(function (d) { return { name: d.name, month: d.done }; }) };
+  }
+  // Months until savings (growing monthly) reach a target. Infinity if they never do.
+  function monthsTo(target, current, monthly, rate, cap) {
+    cap = cap || 1200;
+    var i = rate / 1200, b = current;
+    for (var m = 0; m <= cap; m++) { if (b >= target) return m; b = b * (1 + i) + monthly; }
+    return Infinity;
+  }
 
-var RUN = (function () {
-  var u = H.usd, n = H.num, bar = H.bar;
-  var R = {};
-  R.grow = function (v) {
-    var y = Math.max(1, v.years), g = CALC.grow(v.monthly, v.rate, y, v.lump), r = CALC.real(g.value, v.inflation, y);
-    return { lead: 'In ' + y + ' years you\'d have about', big: u(g.value), red: 1, sub: 'You put in ' + u(g.paid) + '. In today\'s dollars that\'s about ' + u(r.value) + '.',
-      bars: H.split(g.paid, g.growth, 'What you put in', 'Growth on top', u, u),
-      copy: u(v.monthly) + ' a month at ' + v.rate + '% for ' + y + ' years: ' + u(g.value) + ' (' + u(g.paid) + ' put in).', val: g };
+  // ------------------------------------------------------------------ helpers
+  var byYear = function (rows, start) {
+    var out = [], acc = { interest: 0, principal: 0 };
+    rows.forEach(function (r, k) {
+      acc.interest += r.interest; acc.principal += r.principal;
+      if (r.m % 12 === 0 || k === rows.length - 1) {
+        out.push([String(Math.ceil(r.m / 12) + (start || 0)), usd(acc.principal), usd(acc.interest), usd(r.balance)]);
+        acc = { interest: 0, principal: 0 };
+      }
+    });
+    return out;
   };
+  var balPts = function (start, rows) { return [[0, start]].concat(rows.map(function (r) { return [r.m / 12, r.balance]; })); };
+  var row = function (label, value, share, tone) { return { label: label, value: value, share: share, tone: tone || '' }; };
+
+  // ------------------------------------------------------------------ calculators
+  var R = {};
+
   R.payoff = function (v) {
-    var a = CALC.payoff(v.amount, v.rate, v.payment), c = CALC.payoff(v.amount, v.rate, v.payment + v.extra);
-    if (!isFinite(a.months)) return { lead: 'Debt-free in', big: 'Never', sub: u(v.payment) + ' doesn\'t cover the ' + u(v.amount * v.rate / 1200) + ' of interest added each month.', bars: '',
-      copy: u(v.amount) + ' at ' + v.rate + '%: paying ' + u(v.payment) + ' a month never pays it off.', val: { months: null } };
-    var h = bar('Paying ' + u(v.payment), a.months + ' months, ' + u(a.interest) + ' interest', [[100, 'k']]);
-    if (v.extra > 0 && isFinite(c.months)) h += bar('Paying ' + u(v.payment + v.extra), c.months + ' months, ' + u(c.interest) + ' interest', [[c.months / a.months * 100, 'g']]) +
-      '<p class="note"><b>The extra ' + u(v.extra) + ' a month saves ' + u(a.interest - c.interest) + ' and ' + H.yrs(a.months - c.months) + '.</b></p>';
-    return { lead: 'Debt-free in', big: H.yrs(a.months), sub: 'and ' + u(a.interest) + ' in interest.', bars: h,
-      copy: u(v.amount) + ' at ' + v.rate + '% paying ' + u(v.payment) + '/mo: ' + H.yrs(a.months) + ', ' + u(a.interest) + ' interest.', val: a };
+    if (!(v.balance > 0)) return { lead: 'Debt-free in', big: 'Paid off', tone: 'good', sub: 'Enter a balance to see your payoff date.', val: { months: 0, interest: 0 } };
+    var a = amortize(v.balance, v.apr, v.payment, 0), b = amortize(v.balance, v.apr, v.payment, v.extra);
+    if (!fin(a.months)) return { lead: 'Debt-free in', big: 'Never', tone: 'bad',
+      sub: cents(v.payment) + ' a month doesn\'t cover the ' + cents(v.balance * v.apr / 1200) + ' of interest added each month. Pay at least ' + cents(v.balance * v.apr / 1200 + 1) + ' to start shrinking it.',
+      share: usd(v.balance) + ' at ' + v.apr + '% paying ' + usd(v.payment) + ' a month never gets paid off.', val: { months: null } };
+    var res = { lead: 'Debt-free in', big: span(a.months), tone: 'bad', sub: 'You\'ll pay ' + usd(a.interest) + ' in interest on top of the ' + usd(v.balance) + ' you owe.',
+      rows: [row('Paying ' + usd(v.payment) + ' a month', a.months + ' months, ' + usd(a.interest) + ' interest', 100, 'ink')],
+      chart: { x: 'years', series: [{ name: 'Paying ' + usd(v.payment), pts: balPts(v.balance, a.rows), tone: 'ink' }] },
+      table: { title: 'Year by year', head: ['Year', 'Paid off', 'Interest', 'Balance left'], rows: byYear(a.rows), csv: 'credit-card-payoff.csv' },
+      share: usd(v.balance) + ' at ' + v.apr + '% paying ' + usd(v.payment) + ' a month: ' + span(a.months) + ', ' + usd(a.interest) + ' interest.',
+      val: { months: a.months, interest: a.interest } };
+    if (v.extra > 0 && fin(b.months)) {
+      res.rows.push(row('Paying ' + usd(v.payment + v.extra) + ' a month', b.months + ' months, ' + usd(b.interest) + ' interest', b.months / a.months * 100, 'good'));
+      res.note = 'An extra ' + usd(v.extra) + ' a month saves ' + usd(a.interest - b.interest) + ' and ' + span(a.months - b.months) + '.';
+      res.chart.series.push({ name: 'Paying ' + usd(v.payment + v.extra), pts: balPts(v.balance, b.rows), tone: 'good' });
+      res.val.saved = a.interest - b.interest;
+    }
+    return res;
+  };
+
+  R.debts = function (v) {
+    var ds = v.debts, total = ds.reduce(function (a, d) { return a + d.balance; }, 0);
+    var av = debtPlan(ds, v.extra, 'avalanche'), sn = debtPlan(ds, v.extra, 'snowball'), base = debtPlan(ds, 0, 'avalanche');
+    if (!total) return { lead: 'Debt-free in', big: '–', sub: 'Add your debts above.', val: {} };
+    if (!fin(av.months)) return { lead: 'Debt-free in', big: 'Never', tone: 'bad', sub: 'Your monthly payments don\'t keep up with the interest. Raise the minimums or the extra amount.', val: { months: null } };
+    var best = av.interest <= sn.interest ? av : sn, name = best === av ? 'Avalanche' : 'Snowball';
+    var res = { lead: 'Debt-free in', big: span(best.months), tone: 'good',
+      sub: name + ' (' + (best === av ? 'highest rate first' : 'smallest balance first') + ') clears ' + usd(total) + ' with ' + usd(best.interest) + ' in interest.',
+      rows: [row('Avalanche: highest rate first', av.months + ' months, ' + usd(av.interest) + ' interest', 100, 'good'),
+             row('Snowball: smallest balance first', sn.months + ' months, ' + usd(sn.interest) + ' interest', sn.months / av.months * 100, 'ink')],
+      chart: { x: 'years', series: [{ name: 'Avalanche', pts: av.series.map(function (p) { return [p[0] / 12, p[1]]; }), tone: 'good' },
+                                    { name: 'Snowball', pts: sn.series.map(function (p) { return [p[0] / 12, p[1]]; }), tone: 'ink' }] },
+      table: { title: 'Payoff order', head: ['Debt', 'Avalanche: paid off', 'Snowball: paid off'],
+               rows: av.order.map(function (o) { var s = sn.order.filter(function (x) { return x.name === o.name; })[0]; return [o.name, 'month ' + o.month, 'month ' + (s ? s.month : '–')]; }), csv: 'debt-payoff-plan.csv' },
+      share: usd(total) + ' of debt, debt-free in ' + span(best.months) + ' with the ' + name.toLowerCase() + ' method.',
+      val: { avalanche: { months: av.months, interest: av.interest }, snowball: { months: sn.months, interest: sn.interest } } };
+    var diff = sn.interest - av.interest;
+    res.note = Math.abs(diff) < 1 ? 'Both methods cost the same here. Snowball gives you quicker wins.'
+      : 'Avalanche saves ' + usd(diff) + ' in interest. Snowball pays off a first debt sooner, which keeps some people going.';
+    if (v.extra > 0 && fin(base.months)) res.note += ' The extra ' + usd(v.extra) + ' a month saves ' + usd(base.interest - av.interest) + ' compared with paying only the minimums.';
+    return res;
+  };
+
+  R.grow = function (v) {
+    var y = Math.max(1, Math.round(v.years)), g = grow(v.monthly, v.rate, y, v.lump), r = real(g.value, v.inflation, y), s = growSeries(v.monthly, v.rate, y, v.lump);
+    return { lead: 'In ' + y + ' years you\'d have about', big: usd(g.value), tone: 'good',
+      sub: 'You put in ' + usd(g.paid) + '; ' + usd(g.growth) + ' is growth. In today\'s money that\'s about ' + usd(r.value) + '.',
+      rows: [row('What you put in', usd(g.paid), g.value ? g.paid / g.value * 100 : 0, 'ink'), row('Growth on top', usd(g.growth), g.value ? g.growth / g.value * 100 : 0, 'good')],
+      chart: { x: 'years', series: [{ name: 'Total', pts: s.value, tone: 'good', area: 1 }, { name: 'What you put in', pts: s.paid, tone: 'ink' }] },
+      table: { title: 'Year by year', head: ['Year', 'Put in so far', 'Growth so far', 'Total'],
+               rows: s.value.slice(1).map(function (p, k) { var paid = s.paid[k + 1][1]; return [String(p[0]), usd(paid), usd(p[1] - paid), usd(p[1])]; }), csv: 'compound-interest.csv' },
+      share: usd(v.monthly) + ' a month at ' + v.rate + '% for ' + y + ' years grows to about ' + usd(g.value) + '.', val: g };
+  };
+
+  function loanLike(v, principal, kind) {
+    var n = Math.round(v.years * 12), pay = payment(principal, v.rate, n), a = amortize(principal, v.rate, pay, 0), b = amortize(principal, v.rate, pay, v.extra);
+    return { n: n, pay: pay, a: a, b: b };
+  }
+  R.mortgage = function (v) {
+    var down = v.price * v.down / 100, loan = v.price - down, L = loanLike(v, loan), tax = v.price * v.tax / 1200, ins = v.insurance / 12, pmi = v.down < 20 ? loan * v.pmi / 1200 : 0;
+    var tot = L.pay + tax + ins + pmi + v.hoa;
+    var res = { lead: 'Monthly payment', big: cents(tot), tone: '',
+      sub: 'On a ' + usd(loan) + ' loan after ' + usd(down) + ' down. Over ' + v.years + ' years you\'d pay ' + usd(L.a.interest) + ' in interest.',
+      rows: [row('Principal and interest', cents(L.pay), L.pay / tot * 100, 'ink'), row('Property tax', cents(tax), tax / tot * 100, 'good'),
+             row('Home insurance', cents(ins), ins / tot * 100, 'good')].concat(pmi ? [row('Mortgage insurance (PMI)', cents(pmi), pmi / tot * 100, 'bad')] : [])
+             .concat(v.hoa ? [row('HOA fees', cents(v.hoa), v.hoa / tot * 100, 'good')] : []),
+      chart: { x: 'years', series: [{ name: 'Loan balance', pts: balPts(loan, L.a.rows), tone: 'ink' }] },
+      table: { title: 'Year by year', head: ['Year', 'Principal paid', 'Interest paid', 'Balance left'], rows: byYear(v.extra > 0 ? L.b.rows : L.a.rows), csv: 'mortgage-schedule.csv' },
+      share: usd(v.price) + ' home, ' + v.down + '% down, ' + v.rate + '% for ' + v.years + ' years: ' + cents(tot) + ' a month.',
+      val: { payment: L.pay, total: tot, interest: L.a.interest } };
+    if (v.extra > 0 && fin(L.b.months)) {
+      res.note = 'Paying ' + usd(v.extra) + ' extra a month clears it ' + span(L.a.months - L.b.months) + ' early and saves ' + usd(L.a.interest - L.b.interest) + ' in interest.';
+      res.chart.series.push({ name: 'With ' + usd(v.extra) + ' extra', pts: balPts(loan, L.b.rows), tone: 'good' });
+      res.val.saved = L.a.interest - L.b.interest;
+    }
+    if (pmi) res.note = (res.note ? res.note + ' ' : '') + 'PMI is an estimate; it usually ends once you own 20% of the home.';
+    return res;
   };
   R.loan = function (v) {
-    var l = CALC.loan(v.amount, v.rate, Math.max(1 / 12, v.years));
-    return { lead: 'Your monthly payment', big: H.cents(l.payment), sub: 'Over ' + v.years + ' years you pay ' + u(l.payment * l.months) + ', of which ' + u(l.interest) + ' is interest.',
-      bars: H.split(v.amount, l.interest, 'The loan', 'Interest on top', u, u),
-      copy: u(v.amount) + ' at ' + v.rate + '% for ' + v.years + ' years: ' + H.cents(l.payment) + ' a month, ' + u(l.interest) + ' interest.', val: l };
+    var L = loanLike(v, v.amount);
+    var res = { lead: 'Monthly payment', big: cents(L.pay), tone: '', sub: 'You\'ll pay back ' + usd(L.pay * L.n) + ' in total: ' + usd(L.a.interest) + ' of it is interest.',
+      rows: [row('The loan', usd(v.amount), v.amount / (v.amount + L.a.interest) * 100, 'ink'), row('Interest on top', usd(L.a.interest), L.a.interest / (v.amount + L.a.interest) * 100, 'bad')],
+      chart: { x: 'years', series: [{ name: 'Balance', pts: balPts(v.amount, L.a.rows), tone: 'ink' }] },
+      table: { title: 'Year by year', head: ['Year', 'Principal paid', 'Interest paid', 'Balance left'], rows: byYear(v.extra > 0 ? L.b.rows : L.a.rows), csv: 'loan-schedule.csv' },
+      share: usd(v.amount) + ' at ' + v.rate + '% for ' + v.years + ' years: ' + cents(L.pay) + ' a month.', val: { payment: L.pay, interest: L.a.interest } };
+    if (v.extra > 0 && fin(L.b.months)) {
+      res.note = 'Paying ' + usd(v.extra) + ' extra a month clears it ' + span(L.a.months - L.b.months) + ' early and saves ' + usd(L.a.interest - L.b.interest) + '.';
+      res.chart.series.push({ name: 'With ' + usd(v.extra) + ' extra', pts: balPts(v.amount, L.b.rows), tone: 'good' });
+    }
+    return res;
   };
-  R.mortgage = function (v) {
-    var p = v.price * (1 - v.down / 100), l = CALC.loan(p, v.rate, Math.max(1, v.years)), tax = v.price * v.tax / 100 / 12, ins = v.insurance / 12, tot = l.payment + tax + ins;
-    return { lead: 'Monthly payment', big: H.cents(tot), sub: 'Loan of ' + u(p) + ' after a ' + v.down + '% down payment of ' + u(v.price - p) + '. Total interest over ' + v.years + ' years: ' + u(l.interest) + '.',
-      bars: bar('Principal and interest', H.cents(l.payment), [[l.payment / tot * 100, 'k']]) + bar('Property tax', H.cents(tax), [[tax / tot * 100, 'g']]) + bar('Insurance', H.cents(ins), [[ins / tot * 100, 'g']]),
-      copy: u(v.price) + ' home, ' + v.down + '% down, ' + v.rate + '% for ' + v.years + ' years: ' + H.cents(tot) + ' a month.', val: { payment: l.payment, total: tot, interest: l.interest } };
+
+  R.goal = function (v) {
+    var n = Math.max(1, Math.round(v.years * 12)), i = v.rate / 1200, g = Math.pow(1 + i, n), need = v.goal - v.current * g;
+    var m = need <= 0 ? 0 : (i ? need * i / (g - 1) : need / n), pts = [], b = v.current;
+    for (var k = 0; k <= n; k++) { if (k % 12 === 0 || k === n) pts.push([k / 12, b]); b = b * (1 + i) + m; }
+    return { lead: 'Save each month', big: cents(m), tone: 'good',
+      sub: need <= 0 ? 'What you have already grows past ' + usd(v.goal) + '. Nothing more to add.' : 'For ' + n + ' months to reach ' + usd(v.goal) + '. Interest adds ' + usd(Math.max(0, v.goal - v.current - m * n)) + ' of it.',
+      chart: { x: 'years', series: [{ name: 'Savings', pts: pts, tone: 'good', area: 1 }], target: v.goal },
+      share: 'To save ' + usd(v.goal) + ' in ' + v.years + ' years: ' + cents(m) + ' a month.', val: { monthly: m } };
   };
-  R.inflation = function (v) {
-    var r = CALC.real(v.amount, v.rate, v.years);
-    return { lead: 'In today\'s money that\'s about', big: u(r.value), red: 1, sub: u(v.amount) + ' in ' + v.years + ' years, at ' + v.rate + '% inflation a year.',
-      bars: bar('The number on paper', u(v.amount), [[100, 'k']]) + bar('What it really buys', u(r.value), [[v.amount ? r.value / v.amount * 100 : 0, 'g']]),
-      copy: u(v.amount) + ' in ' + v.years + ' years at ' + v.rate + '% inflation buys what ' + u(r.value) + ' buys today.', val: r };
+
+  R.retire = function (v) {
+    var need = v.withdrawal > 0 ? v.spending * 100 / v.withdrawal : 0, m = monthsTo(need, v.saved, v.monthly, v.rate), pts = [], b = v.saved, i = v.rate / 1200;
+    var yrs = fin(m) ? Math.ceil(m / 12) : 50;
+    for (var k = 0; k <= Math.min(yrs, 60) * 12; k++) { if (k % 12 === 0) pts.push([k / 12, b]); b = b * (1 + i) + v.monthly; }
+    return { lead: 'Your number', big: usd(need), tone: 'good',
+      sub: fin(m) ? (m === 0 ? 'You\'re already there.' : 'Saving ' + usd(v.monthly) + ' a month at ' + v.rate + '%, you get there in about ' + span(m) + '.') : 'At this pace the savings never reach it. Try saving more or spending less.',
+      chart: { x: 'years', series: [{ name: 'Savings', pts: pts, tone: 'good', area: 1 }], target: need },
+      share: 'To spend ' + usd(v.spending) + ' a year: ' + usd(need) + ' needed' + (fin(m) ? ', about ' + span(m) + ' away.' : '.'), val: { need: need, months: fin(m) ? m : null } };
   };
+
   R.double = function (v) {
-    var r = Math.max(0.1, v.rate), d = CALC.double(r), h = '', k = 0, t = 0, end = v.amount * Math.pow(2, Math.floor(30 / d.years));
-    while (t + d.years <= 30.0001 && k < 12) { k++; t += d.years; var val = v.amount * Math.pow(2, k); h += bar('Year ' + t.toFixed(1), u(val), [[end ? val / end * 100 : 0, k % 2 ? 'g' : 'k']]); }
-    return { lead: 'Money (or debt) doubles in about', big: d.years.toFixed(1) + ' years', red: 1, sub: 'The Rule of 72 says ' + d.rule.toFixed(1) + '. Exact, with yearly compounding: ' + d.years.toFixed(1) + '.',
-      bars: h ? '<p class="note">' + u(v.amount) + ' left alone at ' + r + '% over 30 years:</p>' + h : '',
-      copy: 'At ' + r + '%, money (or debt) doubles in about ' + d.years.toFixed(1) + ' years.', val: d };
+    var r = Math.max(0.1, v.rate), d = double(r), pts = [];
+    for (var y = 0; y <= 30; y++) pts.push([y, v.amount * Math.pow(1 + r / 100, y)]);
+    return { lead: 'Doubles in about', big: d.years.toFixed(1) + ' years', tone: 'good',
+      sub: 'The Rule of 72 says ' + d.rule.toFixed(1) + ' (72 ÷ ' + r + '). It works on debt too: a balance left alone at ' + r + '% doubles just as fast.',
+      chart: { x: 'years', series: [{ name: usd(v.amount) + ' at ' + r + '%', pts: pts, tone: 'good', area: 1 }] },
+      share: 'At ' + r + '%, money (or debt) doubles in about ' + d.years.toFixed(1) + ' years.', val: d };
   };
-  R['savings-goal'] = function (v) {
-    var n = Math.round(v.years * 12), i = v.rate / 1200, g = Math.pow(1 + i, n), need = v.goal - v.current * g;
-    var m = need <= 0 ? 0 : (i ? need * i / (g - 1) : need / Math.max(1, n));
-    return { lead: 'Save each month', big: H.cents(m), sub: need <= 0 ? 'What you have already grows past the goal.' : 'For ' + n + ' months to reach ' + u(v.goal) + ', with ' + u(v.current) + ' to start.',
-      bars: H.split(v.current + m * n, Math.max(0, v.goal - v.current - m * n), 'You put in', 'Growth does the rest', u, u),
-      copy: 'To reach ' + u(v.goal) + ' in ' + v.years + ' years at ' + v.rate + '%: ' + H.cents(m) + ' a month.', val: { monthly: m } };
+
+  R.inflation = function (v) {
+    var r = real(v.amount, v.rate, v.years), pts = [];
+    for (var y = 0; y <= Math.round(v.years); y++) pts.push([y, real(v.amount, v.rate, y).value]);
+    return { lead: 'In today\'s money that\'s about', big: usd(r.value), tone: 'bad',
+      sub: usd(v.amount) + ' in ' + v.years + ' years buys what ' + usd(r.value) + ' buys today, at ' + v.rate + '% inflation a year. It loses ' + pct((1 - r.value / v.amount) * 100, 0) + ' of its value.',
+      chart: { x: 'years', series: [{ name: 'What it buys in today\'s money', pts: pts, tone: 'bad', area: 1 }] },
+      share: usd(v.amount) + ' in ' + v.years + ' years at ' + v.rate + '% inflation is worth ' + usd(r.value) + ' today.', val: r };
   };
-  R['simple-interest'] = function (v) {
-    var i = v.amount * v.rate / 100 * v.years;
-    return { lead: 'Interest', big: H.cents(i), sub: 'Total after ' + v.years + ' years: ' + H.cents(v.amount + i) + '.', bars: H.split(v.amount, i, 'Principal', 'Interest', u, u),
-      copy: u(v.amount) + ' at ' + v.rate + '% simple interest for ' + v.years + ' years: ' + H.cents(i) + ' interest.', val: { interest: i } };
+
+  R.emergency = function (v) {
+    var t = v.expenses * v.months, gap = Math.max(0, t - v.saved), m = gap && v.per > 0 ? Math.ceil(gap / v.per) : gap ? Infinity : 0;
+    return { lead: 'Your emergency fund target', big: usd(t), tone: 'good',
+      sub: gap ? usd(gap) + ' to go' + (fin(m) ? '. At ' + usd(v.per) + ' a month that\'s ' + span(m) + '.' : '.') : 'You\'re there.',
+      rows: [row('Saved', usd(Math.min(v.saved, t)), t ? Math.min(v.saved, t) / t * 100 : 0, 'good'), row('Still to save', usd(gap), t ? gap / t * 100 : 0, 'ink')],
+      share: v.months + ' months of costs: ' + usd(t) + '.', val: { target: t, months: fin(m) ? m : null } };
   };
-  R.salary = function (v) {
-    var yr = v.hourly * v.hours * v.weeks;
-    return { lead: 'Yearly pay', big: u(yr), sub: 'Monthly ' + u(yr / 12) + ', every two weeks ' + u(yr / 26) + ', weekly ' + u(v.hourly * v.hours) + '. Before tax.', bars: '',
-      copy: H.cents(v.hourly) + ' an hour, ' + v.hours + ' hours a week: ' + u(yr) + ' a year.', val: { yearly: yr } };
-  };
-  R['hourly-wage'] = function (v) {
-    var h = v.hours * v.weeks ? v.salary / (v.hours * v.weeks) : 0;
-    return { lead: 'Hourly pay', big: H.cents(h), sub: 'From ' + u(v.salary) + ' a year at ' + v.hours + ' hours a week for ' + v.weeks + ' weeks. Before tax.', bars: '',
-      copy: u(v.salary) + ' a year is ' + H.cents(h) + ' an hour.', val: { hourly: h } };
-  };
-  R.retirement = function (v) {
-    var need = v.withdrawal ? v.spending / (v.withdrawal / 100) : 0, gap = Math.max(0, need - v.saved);
-    return { lead: 'You\'d need about', big: u(need), red: 1, sub: 'To spend ' + u(v.spending) + ' a year at a ' + v.withdrawal + '% withdrawal rate. ' + (gap ? u(gap) + ' to go.' : 'You\'re there.'),
-      bars: H.split(Math.min(v.saved, need), gap, 'Saved so far', 'Still to save', u, u), copy: 'Spending ' + u(v.spending) + ' a year at ' + v.withdrawal + '%: ' + u(need) + ' needed.', val: { need: need } };
-  };
-  R.roi = function (v) {
-    var gain = v.final - v.invested, roi = v.invested ? gain / v.invested * 100 : 0, ann = v.years > 0 && v.invested > 0 && v.final > 0 ? (Math.pow(v.final / v.invested, 1 / v.years) - 1) * 100 : NaN;
-    return { lead: 'Return on investment', big: n(roi, 2) + '%', red: roi >= 0 ? 1 : 0, sub: 'Gain of ' + u(gain) + (isFinite(ann) ? '. That\'s ' + n(ann, 2) + '% a year over ' + v.years + ' years.' : '.'), bars: '',
-      copy: u(v.invested) + ' to ' + u(v.final) + ': ' + n(roi, 2) + '% return.', val: { roi: roi, annual: isFinite(ann) ? ann : null } };
-  };
-  R.tip = function (v) {
-    var t = v.bill * v.tip / 100, tot = v.bill + t, ppl = Math.max(1, Math.round(v.people));
-    return { lead: ppl > 1 ? 'Each person pays' : 'Total with tip', big: H.cents(tot / ppl), sub: 'Tip ' + H.cents(t) + ', total ' + H.cents(tot) + (ppl > 1 ? ', split ' + ppl + ' ways.' : '.'), bars: '',
-      copy: H.cents(v.bill) + ' with a ' + v.tip + '% tip: ' + H.cents(tot) + '.', val: { tip: t, total: tot, each: tot / ppl } };
-  };
-  R['sales-tax'] = function (v) {
-    var t = v.price * v.tax / 100;
-    return { lead: 'Price with tax', big: H.cents(v.price + t), sub: 'Tax is ' + H.cents(t) + '.', bars: '', copy: H.cents(v.price) + ' plus ' + v.tax + '% tax: ' + H.cents(v.price + t) + '.', val: { total: v.price + t, tax: t } };
-  };
-  R.discount = function (v) {
-    var off = v.price * v.off / 100;
-    return { lead: 'You pay', big: H.cents(v.price - off), red: 1, sub: 'You save ' + H.cents(off) + '.', bars: H.split(v.price - off, off, 'You pay', 'You save', H.cents, H.cents),
-      copy: H.cents(v.price) + ' with ' + v.off + '% off: ' + H.cents(v.price - off) + '.', val: { price: v.price - off, saved: off } };
-  };
+
   R.budget = function (v) {
-    var a = v.income * .5, b = v.income * .3, c = v.income * .2;
-    return { lead: 'Needs each month', big: u(a), sub: 'Wants ' + u(b) + ', savings and debt payments ' + u(c) + '.',
-      bars: bar('Needs (50%)', u(a), [[50, 'k']]) + bar('Wants (30%)', u(b), [[30, 'g']]) + bar('Savings and debt (20%)', u(c), [[20, 'g']]),
-      copy: u(v.income) + ' a month on 50/30/20: ' + u(a) + ' needs, ' + u(b) + ' wants, ' + u(c) + ' savings.', val: { needs: a, wants: b, savings: c } };
+    var a = v.income * 0.5, b = v.income * 0.3, c = v.income * 0.2;
+    return { lead: 'Needs each month', big: usd(a), tone: '', sub: 'Wants ' + usd(b) + '. Savings and extra debt payments ' + usd(c) + '.',
+      rows: [row('Needs: rent, bills, food, minimum payments (50%)', usd(a), 50, 'ink'), row('Wants (30%)', usd(b), 30, 'good'), row('Savings and extra debt payments (20%)', usd(c), 20, 'good')],
+      share: usd(v.income) + ' a month on 50/30/20: ' + usd(a) + ' needs, ' + usd(b) + ' wants, ' + usd(c) + ' savings.', val: { needs: a, wants: b, savings: c } };
   };
-  R['emergency-fund'] = function (v) {
-    var t = v.expenses * v.months, gap = Math.max(0, t - v.saved), m = v.per > 0 ? Math.ceil(gap / v.per) : Infinity;
-    return { lead: 'Your emergency fund target', big: u(t), sub: gap ? u(gap) + ' to go' + (isFinite(m) ? ', about ' + H.yrs(m) + ' at ' + u(v.per) + ' a month.' : '.') : 'You\'re there.',
-      bars: H.split(Math.min(v.saved, t), gap, 'Saved', 'To go', u, u), copy: v.months + ' months of ' + u(v.expenses) + ': ' + u(t) + '.', val: { target: t } };
+
+  R.pay = function (v) {
+    var hrs = v.hours * v.weeks, yr = v.mode === 'hourly' ? v.amount * hrs : v.amount, hr = hrs ? yr / hrs : 0;
+    return { lead: v.mode === 'hourly' ? 'Yearly pay' : 'Hourly pay', big: v.mode === 'hourly' ? usd(yr) : cents(hr), tone: '',
+      sub: 'Monthly ' + usd(yr / 12) + ', every two weeks ' + usd(yr / 26) + ', weekly ' + usd(yr / 52) + '. Before tax.',
+      share: cents(hr) + ' an hour is ' + usd(yr) + ' a year (' + v.hours + ' hours, ' + v.weeks + ' weeks).', val: { yearly: yr, hourly: hr } };
   };
-  R['percent-of'] = function (v) {
-    var r = v.pct / 100 * v.of;
-    return { lead: v.pct + '% of ' + n(v.of, 6) + ' is', big: n(r, 6), sub: '', bars: '', copy: v.pct + '% of ' + n(v.of, 6) + ' = ' + n(r, 6), val: { result: r } };
+
+  R.cagr = function (v) {
+    var gain = v.end - v.start, tot = v.start ? gain / v.start * 100 : NaN, ann = v.years > 0 && v.start > 0 && v.end > 0 ? (Math.pow(v.end / v.start, 1 / v.years) - 1) * 100 : NaN;
+    return { lead: 'Yearly return', big: pct(ann, 2), tone: ann >= 0 ? 'good' : 'bad',
+      sub: 'A total return of ' + pct(tot, 1) + ' (' + usd(gain) + ') over ' + v.years + ' years.',
+      share: usd(v.start) + ' to ' + usd(v.end) + ' in ' + v.years + ' years: ' + pct(ann, 2) + ' a year.', val: { total: tot, annual: fin(ann) ? ann : null } };
   };
-  R['what-percent'] = function (v) {
-    var r = v.of ? v.part / v.of * 100 : NaN;
-    return { lead: n(v.part, 6) + ' is this much of ' + n(v.of, 6), big: n(r, 4) + '%', sub: '', bars: '', copy: n(v.part, 6) + ' is ' + n(r, 4) + '% of ' + n(v.of, 6), val: { result: r } };
-  };
-  R['percent-change'] = function (v) {
-    var r = v.from ? (v.to - v.from) / Math.abs(v.from) * 100 : NaN;
-    return { lead: r >= 0 ? 'Increase' : 'Decrease', big: (r > 0 ? '+' : '') + n(r, 4) + '%', red: r < 0 ? 1 : 0, sub: 'From ' + n(v.from, 6) + ' to ' + n(v.to, 6) + ', a difference of ' + n(v.to - v.from, 6) + '.', bars: '',
-      copy: n(v.from, 6) + ' to ' + n(v.to, 6) + ': ' + n(r, 4) + '%', val: { result: r } };
-  };
-  R.average = function (v) {
-    var xs = String(v.list).split(/[\s,;]+/).map(Number).filter(function (x) { return isFinite(x) && x !== ''; });
-    xs = String(v.list).split(/[\s,;]+/).filter(Boolean).map(Number).filter(isFinite);
-    if (!xs.length) return { lead: 'Average', big: '–', sub: 'Type some numbers, separated by commas or spaces.', bars: '', copy: '', val: {} };
-    var s = xs.slice().sort(function (a, b) { return a - b; }), sum = xs.reduce(function (a, b) { return a + b; }, 0), mean = sum / xs.length, mid = s.length / 2;
-    var med = s.length % 2 ? s[Math.floor(mid)] : (s[mid - 1] + s[mid]) / 2, cnt = {}, best = 0, mode = [];
-    s.forEach(function (x) { cnt[x] = (cnt[x] || 0) + 1; if (cnt[x] > best) best = cnt[x]; });
-    if (best > 1) mode = Object.keys(cnt).filter(function (k) { return cnt[k] === best; }).map(Number);
-    var sd = Math.sqrt(xs.reduce(function (a, x) { return a + (x - mean) * (x - mean); }, 0) / xs.length);
-    return { lead: 'Average (mean) of ' + xs.length + ' numbers', big: n(mean, 4), sub: 'Median ' + n(med, 4) + ', mode ' + (mode.length ? mode.map(function (x) { return n(x, 4); }).join(', ') : 'none') + ', range ' + n(s[s.length - 1] - s[0], 4) + ', sum ' + n(sum, 4) + ', standard deviation ' + n(sd, 4) + '.',
-      bars: '', copy: 'Mean ' + n(mean, 4) + ', median ' + n(med, 4), val: { mean: mean, median: med, sum: sum, sd: sd } };
-  };
-  R.power = function (v) {
-    var r = Math.pow(v.base, v.exp);
-    return { lead: n(v.base, 6) + ' to the power ' + n(v.exp, 6), big: Math.abs(r) >= 1e15 || (r && Math.abs(r) < 1e-6) ? r.toExponential(6) : n(r, 8), sub: '', bars: '', copy: n(v.base, 6) + '^' + n(v.exp, 6) + ' = ' + n(r, 8), val: { result: r } };
-  };
-  R.root = function (v) {
-    var k = v.degree || 2, r = v.x < 0 && k % 2 === 1 ? -Math.pow(-v.x, 1 / k) : Math.pow(v.x, 1 / k);
-    return { lead: (k === 2 ? 'Square root' : k === 3 ? 'Cube root' : 'Root ' + k) + ' of ' + n(v.x, 6), big: isFinite(r) ? n(r, 8) : 'Not a real number', sub: '', bars: '', copy: 'Root ' + k + ' of ' + n(v.x, 6) + ' = ' + n(r, 8), val: { result: r } };
-  };
-  R.bmi = function (v) {
-    var kg = v.units === 'us' ? v.weight * 0.45359237 : v.weight, m = v.units === 'us' ? v.height * 0.0254 : v.height / 100, b = m ? kg / (m * m) : 0;
-    var cat = b < 18.5 ? 'underweight' : b < 25 ? 'a healthy weight' : b < 30 ? 'overweight' : 'obese';
-    var lo = 18.5 * m * m, hi = 24.9 * m * m, f = v.units === 'us' ? function (x) { return n(x / 0.45359237, 0) + ' lb'; } : function (x) { return n(x, 1) + ' kg'; };
-    return { lead: 'Your BMI', big: n(b, 1), sub: 'That counts as ' + cat + ' for adults. A healthy BMI for your height is ' + f(lo) + ' to ' + f(hi) + '.',
-      bars: bar('BMI on a 15 to 40 scale', n(b, 1), [[(b - 15) / 25 * 100, b < 18.5 || b >= 25 ? 'g' : 'k']]), copy: 'BMI ' + n(b, 1) + ' (' + cat + ')', val: { bmi: b } };
-  };
-  R.calories = function (v) {
-    var kg = v.units === 'us' ? v.weight * 0.45359237 : v.weight, cm = v.units === 'us' ? v.height * 2.54 : v.height;
-    var bmr = 10 * kg + 6.25 * cm - 5 * v.age + (v.sex === 'male' ? 5 : -161), tdee = bmr * Number(v.activity);
-    return { lead: 'Calories a day to keep your weight', big: n(tdee, 0), sub: 'Your body uses about ' + n(bmr, 0) + ' at rest (Mifflin-St Jeor). To lose about 0.5 kg (1 lb) a week, eat around ' + n(tdee - 500, 0) + '.',
-      bars: '', copy: 'About ' + n(tdee, 0) + ' calories a day to maintain.', val: { bmr: bmr, tdee: tdee } };
-  };
-  R.pace = function (v) {
-    var s = v.h * 3600 + v.m * 60 + v.s, d = v.unit === 'mi' ? v.distance : v.distance, p = d ? s / d : 0, mm = Math.floor(p / 60), ss = Math.round(p - mm * 60);
-    if (ss === 60) { mm++; ss = 0; }
-    var sp = s ? d / (s / 3600) : 0;
-    return { lead: 'Your pace', big: mm + ':' + String(ss).padStart(2, '0') + ' per ' + v.unit, sub: 'Speed ' + n(sp, 2) + (v.unit === 'mi' ? ' mph' : ' km/h') + '.', bars: '',
-      copy: n(d, 2) + ' ' + v.unit + ' in ' + v.h + ':' + String(v.m).padStart(2, '0') + ':' + String(v.s).padStart(2, '0') + ' = ' + mm + ':' + String(ss).padStart(2, '0') + ' per ' + v.unit, val: { pace: p, speed: sp } };
-  };
-  R.age = function (v) {
-    var b = H.date(v.birth), t = H.date(v.on) || new Date();
-    if (!b || t < b) return { lead: 'Age', big: '–', sub: 'Pick a birth date before the other date.', bars: '', copy: '', val: {} };
-    var y = t.getFullYear() - b.getFullYear(), m = t.getMonth() - b.getMonth(), d = t.getDate() - b.getDate();
-    if (d < 0) { m--; d += new Date(t.getFullYear(), t.getMonth(), 0).getDate(); }
-    if (m < 0) { y--; m += 12; }
-    var tot = H.days(b, t), next = new Date(t.getFullYear(), b.getMonth(), b.getDate()); if (next <= t) next = new Date(t.getFullYear() + 1, b.getMonth(), b.getDate());
-    return { lead: 'Age', big: y + (y === 1 ? ' year' : ' years'), sub: y + ' years, ' + m + ' months and ' + d + ' days. That\'s ' + tot.toLocaleString('en-US') + ' days. Next birthday in ' + H.days(t, next) + ' days.', bars: '',
-      copy: 'Age: ' + y + ' years, ' + m + ' months, ' + d + ' days.', val: { years: y, months: m, days: d, total: tot } };
-  };
-  R['date-diff'] = function (v) {
-    var a = H.date(v.start), b = H.date(v.end);
-    if (!a || !b) return { lead: 'Days between', big: '–', sub: 'Pick two dates.', bars: '', copy: '', val: {} };
-    var dd = H.days(a, b), lo = dd < 0 ? b : a, wk = 0, k = Math.abs(dd);
-    for (var i = 0; i < k; i++) { var day = new Date(lo.getFullYear(), lo.getMonth(), lo.getDate() + i).getDay(); if (day && day < 6) wk++; }
-    return { lead: 'Days between the dates', big: Math.abs(dd).toLocaleString('en-US') + ' days', sub: n(Math.abs(dd) / 7, 2) + ' weeks. ' + wk + ' weekdays (Monday to Friday), counting the start date but not the end date.', bars: '',
-      copy: H.iso(a) + ' to ' + H.iso(b) + ': ' + Math.abs(dd) + ' days.', val: { days: Math.abs(dd), weekdays: wk } };
-  };
-  R['date-add'] = function (v) {
-    var a = H.date(v.start);
-    if (!a) return { lead: 'Date', big: '–', sub: 'Pick a start date.', bars: '', copy: '', val: {} };
-    var sign = v.dir === 'sub' ? -1 : 1, r = new Date(a.getFullYear() + sign * v.years, a.getMonth() + sign * v.months, a.getDate() + sign * (v.days + 7 * v.weeks));
-    return { lead: 'The date is', big: H.iso(r), sub: H.nice(r) + '.', bars: '', copy: H.iso(a) + (sign > 0 ? ' + ' : ' - ') + 'time = ' + H.iso(r), val: { date: H.iso(r) } };
-  };
-  R.hours = function (v) {
-    var p = function (s) { var m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? +m[1] * 60 + +m[2] : null; };
-    var a = p(v.from), b = p(v.to);
-    if (a == null || b == null) return { lead: 'Time between', big: '–', sub: 'Pick two times.', bars: '', copy: '', val: {} };
-    var mins = b - a; if (mins < 0) mins += 1440; mins = Math.max(0, mins - v.break);
-    return { lead: 'Time between', big: Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm', sub: n(mins / 60, 2) + ' hours in decimal' + (b < a ? ', crossing midnight' : '') + (v.break ? ', after a ' + v.break + '-minute break' : '') + '.', bars: '',
-      copy: v.from + ' to ' + v.to + ': ' + n(mins / 60, 2) + ' hours', val: { minutes: mins } };
-  };
-  R['fuel-cost'] = function (v) {
-    var used = v.units === 'us' ? (v.economy ? v.distance / v.economy : 0) : v.distance * v.economy / 100, cost = used * v.price;
-    return { lead: 'Fuel cost', big: H.cents(cost), sub: 'Uses ' + n(used, 2) + (v.units === 'us' ? ' gallons.' : ' litres.') + (v.people > 1 ? ' ' + H.cents(cost / v.people) + ' each for ' + v.people + ' people.' : ''), bars: '',
-      copy: 'Trip of ' + n(v.distance, 1) + (v.units === 'us' ? ' miles' : ' km') + ': ' + H.cents(cost) + ' in fuel.', val: { fuel: used, cost: cost } };
-  };
-  R['unit-price'] = function (v) {
-    var a = v.sizeA ? v.priceA / v.sizeA : Infinity, b = v.sizeB ? v.priceB / v.sizeB : Infinity, best = a <= b ? 'A' : 'B', pct = Math.abs(a - b) / Math.max(a, b) * 100;
-    return { lead: 'Better value', big: 'Option ' + best, red: 1, sub: 'A costs ' + H.cents(a) + ' per unit, B costs ' + H.cents(b) + '. ' + (a === b ? 'Same price per unit.' : 'Option ' + best + ' is ' + n(pct, 1) + '% cheaper per unit.'),
-      bars: bar('Option A per unit', H.cents(a), [[a / Math.max(a, b) * 100, best === 'A' ? 'g' : 'k']]) + bar('Option B per unit', H.cents(b), [[b / Math.max(a, b) * 100, best === 'B' ? 'g' : 'k']]),
-      copy: 'Option ' + best + ' is ' + n(pct, 1) + '% cheaper per unit.', val: { a: a, b: b } };
-  };
-  R.grade = function (v) {
-    var p = v.total ? v.score / v.total * 100 : 0, l = p >= 90 ? 'A' : p >= 80 ? 'B' : p >= 70 ? 'C' : p >= 60 ? 'D' : 'F';
-    return { lead: 'Your grade', big: n(p, 2) + '%', sub: 'A letter grade of ' + l + ' on the common US scale (90 A, 80 B, 70 C, 60 D).', bars: bar('Score', n(v.score, 2) + ' of ' + n(v.total, 2), [[p, 'g']]),
-      copy: n(v.score, 2) + '/' + n(v.total, 2) + ' = ' + n(p, 2) + '% (' + l + ')', val: { percent: p } };
-  };
-  return R;
+
+  return { usd: usd, cents: cents, pct: pct, span: span, amortize: amortize, payment: payment, payoff: payoff, grow: grow,
+           real: real, double: double, debtPlan: debtPlan, monthsTo: monthsTo, RUN: R };
 })();
-// Unit conversion: a number factor is "this many base units"; [scale, offset] is affine
-// (temperature); [k] is inverse (fuel use per distance). Mirrors to_base/from_base in build.py.
-var CONV = {
-  toBase: function (u, x) { var f = u[1]; return Array.isArray(f) ? (f.length === 2 ? x * f[0] + f[1] : f[0] / x) : x * f; },
-  fromBase: function (u, b) { var f = u[1]; return Array.isArray(f) ? (f.length === 2 ? (b - f[1]) / f[0] : f[0] / b) : b / f; }
-};
-if (typeof module !== 'undefined') module.exports = { H: H, CALC: CALC, RUN: RUN, CONV: CONV };
+if (typeof module !== 'undefined') module.exports = MM;
