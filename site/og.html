@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<!-- Source of og.png, the picture shown beside shared links (1200 x 630). To redo it, open this
+     file in a browser at that window size and take a screenshot. -->
+<html lang="en"><meta charset="utf-8"><title>og</title>
+<style>
+@font-face { font-family: HG; font-weight: 500 600; src: url(fonts/hanken-grotesk.woff2); }
+@font-face { font-family: NR; font-weight: 400 500; src: url(fonts/newsreader.woff2); }
+@font-face { font-family: PM; font-weight: 500; src: url(fonts/plex-mono-500.woff2); }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1200px; height: 630px; background: oklch(84% .012 245); color: oklch(16% .02 245); padding: 56px 64px; display: grid; grid-template-rows: auto 1fr; overflow: hidden; }
+header { display: flex; align-items: center; gap: 16px; font: 600 34px/1 HG; letter-spacing: -.02em; border-bottom: 4px solid; padding-bottom: 24px; }
+header svg { width: 48px; }
+main { display: grid; grid-template-columns: 1fr 480px; gap: 56px; align-items: center; }
+h1 { font: 600 80px/.98 HG; letter-spacing: -.035em; }
+.s { background: oklch(93.5% .008 245); border-top: 4px solid; padding: 28px 32px; }
+.s p { font: 500 26px/1.3 NR; color: oklch(38% .016 245); }
+.s b { display: block; font: 500 58px/1.15 PM; letter-spacing: -.04em; color: oklch(45% .18 350); }
+.s p + b + p { margin-top: 20px; padding-top: 20px; border-top: 1px solid oklch(73% .013 240); }
+</style>
+<header><svg viewBox="0 0 32 32"><rect width="32" height="32" fill="#0b1118"/><rect x="7" y="14.5" width="18" height="3" fill="#a0306a"/><circle cx="16" cy="9" r="2.5" fill="#e8ecf0"/><circle cx="16" cy="23" r="2.5" fill="#e8ecf0"/></svg>My Money Maths</header>
+<main><h1>Do the money maths before you decide.</h1>
+<div class="s"><p>$5,000 card at 22%, paying $150</p><b>52 months</b><p>Paying $250 instead</p><b>26 months</b></div></main></html>

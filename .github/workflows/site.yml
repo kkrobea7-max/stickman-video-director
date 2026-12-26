@@ -1,0 +1,35 @@
+name: My Money Maths tests
+
+on:
+  pull_request:
+    paths: ["site/**", "pipeline/vidpipe/calc.py", ".github/workflows/site.yml"]
+  push:
+    branches: [main]
+    paths: ["site/**", "pipeline/vidpipe/calc.py", ".github/workflows/site.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install the test tools
+        run: |
+          pip install pytest
+          npm install --prefix "$RUNNER_TEMP/tools" playwright@1
+          "$RUNNER_TEMP/tools/node_modules/.bin/playwright" install --with-deps chromium
+          echo "NODE_PATH=$RUNNER_TEMP/tools/node_modules" >> "$GITHUB_ENV"
+      # The design linters need two more repositories, so that one test runs locally only.
+      - run: python -m pytest -q site --deselect site/test_site.py::test_design_linters
+      - run: python site/build.py

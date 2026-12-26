@@ -1,0 +1,93 @@
+{
+ "credit-card-payoff": {
+  "lead": "Debt-free in",
+  "big": "4 years 4 months",
+  "tone": "bad",
+  "sub": "You'll pay $2,798 in interest on top of the $5,000 you owe.",
+  "note": "An extra $100 a month saves $1,512 and 2 years 2 months."
+ },
+ "debt-payoff-planner": {
+  "lead": "Debt-free in",
+  "big": "2 years 2 months",
+  "tone": "good",
+  "sub": "Avalanche (highest rate first) clears $13,900 with $1,770 in interest.",
+  "note": "Both methods cost the same here. The extra $200 a month saves $2,274 compared with paying only the minimums."
+ },
+ "compound-interest": {
+  "lead": "In 30 years you'd have about",
+  "big": "$243,994",
+  "tone": "good",
+  "sub": "You put in $72,000; $171,994 is growth. In today's money that's about $100,522.",
+  "note": ""
+ },
+ "savings-goal": {
+  "lead": "Save each month",
+  "big": "$261.91",
+  "tone": "good",
+  "sub": "For 3 years to reach $10,000. Interest adds $571 of it.",
+  "note": ""
+ },
+ "retirement": {
+  "lead": "Your number, in today's money",
+  "big": "$1,000,000",
+  "tone": "good",
+  "sub": "Saving $1,000 a month at 7%, you get there in about 38 years 10 months. With prices rising 3% a year, that will take $3,151,463 by then.",
+  "note": ""
+ },
+ "rule-of-72": {
+  "lead": "Doubles in about",
+  "big": "9.0 years",
+  "tone": "good",
+  "sub": "The Rule of 72 says 9.0 (72 ÷ 8). It works on debt too: a balance left alone at 8% doubles just as fast.",
+  "note": ""
+ },
+ "inflation": {
+  "lead": "In today's money that's about",
+  "big": "$41,199",
+  "tone": "bad",
+  "sub": "$100,000 in 30 years buys what $41,199 buys today, at 3% inflation a year. It loses 59% of its value.",
+  "note": ""
+ },
+ "investment-return": {
+  "lead": "Yearly return",
+  "big": "14.47%",
+  "tone": "good",
+  "sub": "A total return of 50% ($5,000) over 3 years.",
+  "note": ""
+ },
+ "mortgage": {
+  "lead": "Monthly payment",
+  "big": "$2,539.28",
+  "tone": "",
+  "sub": "On a $320,000 loan after $80,000 down. Over 30 years you'd pay $408,142 in interest.",
+  "note": ""
+ },
+ "loan": {
+  "lead": "Monthly payment",
+  "big": "$500.95",
+  "tone": "",
+  "sub": "You'll pay back $30,057 in total: $5,057 of it is interest.",
+  "note": ""
+ },
+ "emergency-fund": {
+  "lead": "Your emergency fund target",
+  "big": "$15,000",
+  "tone": "good",
+  "sub": "$14,000 to go. At $300 a month that's 3 years 11 months.",
+  "note": ""
+ },
+ "budget-50-30-20": {
+  "lead": "Needs each month",
+  "big": "$2,000",
+  "tone": "",
+  "sub": "Wants $1,200. Savings and extra debt payments $800.",
+  "note": ""
+ },
+ "salary-hourly": {
+  "lead": "Hourly pay",
+  "big": "$28.85",
+  "tone": "",
+  "sub": "Monthly $5,000, every two weeks $2,308, weekly $1,154. Before tax.",
+  "note": ""
+ }
+}
