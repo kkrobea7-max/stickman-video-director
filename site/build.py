@@ -64,6 +64,8 @@ def csp(cfg) -> str:
         "form-action 'self'",
         "frame-ancestors 'none'",
         "upgrade-insecure-requests",
+        # No script may turn a string into markup. The analytics script isn't ours to promise for.
+        *([] if beacon else ["require-trusted-types-for 'script'", "trusted-types 'none'"]),
     ])
 
 
@@ -74,7 +76,7 @@ def headers(cfg) -> str:
         "  Strict-Transport-Security: max-age=31536000; includeSubDomains",
         "  X-Content-Type-Options: nosniff",
         "  X-Frame-Options: DENY",
-        "  Referrer-Policy: strict-origin-when-cross-origin",
+        "  Referrer-Policy: strict-origin",
         "  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
         "  Cross-Origin-Opener-Policy: same-origin",
         "  Cache-Control: public, max-age=600",
@@ -86,7 +88,12 @@ def headers(cfg) -> str:
 
 def page(cfg, assets, *, title, desc, body, data, path, crumbs=(), ld=None, after="") -> str:
     base = cfg.get("base_url", "").rstrip("/")
-    canon = f'<link rel="canonical" href="{esc(base + path)}">' if base else ""
+    canon = f'<link rel="canonical" href="{esc(base + path)}"><meta property="og:url" content="{esc(base + path)}">' if base else ""
+    if base:   # the picture chat apps and social sites show beside a link; it needs a full address
+        canon += (f'<meta property="og:image" content="{esc(base)}/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+                  f'<meta property="og:image:alt" content="{esc(cfg["name"])}: do the money maths before you decide."><meta name="twitter:card" content="summary_large_image">')
+    if path == "/404":
+        canon = '<meta name="robots" content="noindex">'
     beacon = ""
     if cfg.get("cloudflare_analytics_token"):
         beacon = ('<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
@@ -115,7 +122,7 @@ def page(cfg, assets, *, title, desc, body, data, path, crumbs=(), ld=None, afte
 {nl}
 </main>{after}
 <footer><div><p>{esc(cfg['disclaimer'])}</p><ul><li><a href="/about/">About</a></li><li><a href="/privacy/">Privacy</a></li><li><a href="/#all">All calculators</a></li></ul></div></footer>
-{data_block("application/json", data)}{data_block("application/ld+json", ld) if ld else ""}
+{data_block("application/json", data)}{data_block("application/ld+json", {"@context": "https://schema.org", "@graph": ld}) if ld else ""}
 </body></html>
 """
 
@@ -123,21 +130,32 @@ def page(cfg, assets, *, title, desc, body, data, path, crumbs=(), ld=None, afte
 def field_html(f) -> str:
     k, label = f["k"], f["label"]
     if f["kind"] == "debts":
-        return (f'<fieldset class="fld debts"><legend class="flab">{esc(label)}</legend><div id="debt-rows"></div>'
+        # The opening rows, so the page doesn't jump when app.js swaps in its own identical ones.
+        cells = lambda row: "".join(f'<label class="dcell"><span>{t}</span><input type="text" value="{esc(f"{v:,}" if t.endswith("($)") else v)}"></label>'
+                                    for t, v in zip(("Name", "Balance ($)", "Rate (%)", "Minimum ($)"), row))
+        rows = "".join(f'<div class="drow">{cells(row)}<button type="button" class="ghost del">Remove</button></div>' for row in f["d"])
+        return (f'<fieldset class="fld debts"><legend class="flab">{esc(label)}</legend><div id="debt-rows">{rows}</div>'
                 '<button type="button" class="ghost" id="add-debt">Add a debt</button></fieldset>')
     if f["kind"] == "select":
         opts = "".join(f'<option value="{esc(v)}"{" selected" if v == f["d"] else ""}>{esc(t)}</option>' for v, t in f["opts"])
         return f'<div class="fld"><label for="i-{k}">{esc(label)}</label><select id="i-{k}" name="{k}">{opts}</select></div>'
     unit = f.get("unit", "")
+    shown = f"{f['d']:,}" if unit == "$" else f["d"]
     pre = '<span aria-hidden="true">$</span>' if unit == "$" else ""
     post = f'<span aria-hidden="true">{esc(SUFFIX[unit])}</span>' if unit in SUFFIX else ""
     return (f'<div class="fld"><label for="i-{k}">{esc(label)}</label><div class="inp">{pre}'
-            f'<input id="i-{k}" name="{k}" type="text" inputmode="decimal" autocomplete="off" maxlength="14" value="{esc(f["d"])}">{post}</div>'
+            f'<input id="i-{k}" name="{k}" type="text" inputmode="decimal" autocomplete="off" maxlength="14" value="{esc(shown)}">{post}</div>'
             f'<input type="range" id="r-{k}" min="{f["lo"]}" max="{f["hi"]}" step="{f["step"]}" value="{esc(f["d"])}" aria-label="{esc(label)} slider"></div>')
+
+
+def answers() -> dict:
+    """What each calculator says for its default numbers, written by defaults.js."""
+    return json.loads((ROOT / "defaults.json").read_text(encoding="utf-8"))
 
 
 def calc_body(c) -> str:
     fields = "".join(field_html(f) for f in c["fields"])
+    a = answers()[c["slug"]]   # the answer to the numbers the page opens with
     about = "".join(f"<p>{esc(p)}</p>" for p in c["about"])
     faq = "".join(f"<h3>{esc(q)}</h3><p>{esc(a)}</p>" for q, a in c["faq"])
     related = [x for x in catalog.CALCS if x["group"] == c["group"] and x["slug"] != c["slug"]][:4]
@@ -147,16 +165,17 @@ def calc_body(c) -> str:
 <div class="work">
 <form id="calc" class="inputs" novalidate autocomplete="off">{fields}</form>
 <section class="result" aria-labelledby="lead">
-<div class="lead" id="lead">Your answer</div>
-<output class="big" id="big" for="calc" aria-live="polite">–</output>
-<p id="sub"></p>
-<noscript><p>Turn on JavaScript to see your answer. The formula is below.</p></noscript>
+<div class="lead" id="lead">{esc(a['lead'])}</div>
+<output class="big{' t-' + a['tone'] if a['tone'] else ''}" id="big" for="calc" aria-live="polite" tabindex="-1">{esc(a['big'])}</output>
+<p id="sub">{esc(a['sub'])}</p>
+<noscript><p>This is the answer for the numbers shown. Turn on JavaScript to use your own.</p></noscript>
 <div id="rows"></div>
-<p class="note" id="note" hidden></p>
+<p class="note" id="note"{"" if a['note'] else " hidden"}>{esc(a['note'])}</p>
 <figure id="chart" hidden><div class="legend" id="legend"></div><svg id="chart-svg" role="img" aria-label="Chart of the result over time"></svg><div id="tip" hidden></div></figure>
 <div class="act"><button type="button" id="share">Share my numbers</button><button type="button" class="ghost" id="reset">Reset</button><span id="msg" role="status"></span></div>
 </section>
 </div>
+<button type="button" id="peek" hidden aria-hidden="true" tabindex="-1"><span id="peek-lead"></span><b id="peek-big"></b></button>
 <details id="table-box" class="panel" hidden><summary id="table-title">Year by year</summary><div class="act"><button type="button" class="ghost" id="csv">Download CSV</button></div><div class="tscroll" tabindex="0" role="region" aria-labelledby="table-title"><table id="tbl"></table></div></details>
 <div class="prose"><section class="group"><h2>How it works</h2><div>{about}</div></section>
 <section class="group"><h2>The formula</h2><div><p class="formula">{esc(c['formula'])}</p></div></section>
@@ -227,7 +246,7 @@ def check(calcs) -> None:
         if len(set(keys)) != len(keys) or "d" in keys:
             raise BuildError(f"{c['slug']}: field keys must be unique and not 'd'")
         for f in c["fields"]:
-            if f["kind"] == "num" and not (f["lo"] <= f["d"] <= f.get("cap", f["hi"] * 100) and f["lo"] < f["hi"]):
+            if f["kind"] == "num" and not (f["min"] <= f["lo"] <= f["d"] <= f["cap"] and f["lo"] < f["hi"] <= f["cap"]):
                 raise BuildError(f"{c['slug']}.{f['k']}: default outside its range")
             if f["kind"] == "select" and f["d"] not in [v for v, _ in f["opts"]]:
                 raise BuildError(f"{c['slug']}.{f['k']}: default is not an option")
@@ -255,10 +274,16 @@ def build(root: Path = ROOT, out: Path | None = None) -> dict:
     pages: dict[str, str] = {}
     for c in calcs:
         data = {"type": "calc", "run": c["run"], "fields": c["fields"]}
-        ld = None
+        url = cfg.get("base_url", "").rstrip("/") + f"/{c['slug']}/"
+        ld = [{"@type": "WebApplication", "name": c["title"], "description": c["short"], "url": url, "applicationCategory": "FinanceApplication",
+               "operatingSystem": "Any", "browserRequirements": "Requires JavaScript", "isAccessibleForFree": True,
+               "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}},
+              {"@type": "BreadcrumbList", "itemListElement": [
+                  {"@type": "ListItem", "position": 1, "name": "Home", "item": url[: -len(c["slug"]) - 1]},
+                  {"@type": "ListItem", "position": 2, "name": c["name"], "item": url}]}]
         if c["faq"]:
-            ld = {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-                {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in c["faq"]]}
+            ld.append({"@type": "FAQPage", "mainEntity": [
+                {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in c["faq"]]})
         pages[f"{c['slug']}/index.html"] = page(cfg, files, title=f"{c['title']} | {cfg['name']}", desc=f"{c['short']}. Free, no sign-up, and nothing you type leaves your device.",
                                                body=calc_body(c), data=data, path=f"/{c['slug']}/", crumbs=[(f"/#{c['group']}", catalog.GROUPS[c["group"]])], ld=ld)
 
@@ -270,6 +295,7 @@ def build(root: Path = ROOT, out: Path | None = None) -> dict:
 <p class="fine">{esc(fine)}</p></div>{payoff_sheet()}</section>
 <section class="catalog" id="all" aria-labelledby="all-h"><h2 id="all-h">All calculators</h2>{groups}</section>"""
     pages["index.html"] = page(cfg, files, title=f"{cfg['name']}: free money calculators with the maths shown", desc=cfg["tagline"], body=home, data={"type": "home"}, path="/",
+                               ld=[{"@type": "WebSite", "name": cfg["name"], "url": cfg.get("base_url", "").rstrip("/") + "/", "description": cfg["tagline"]}],
                                after=checks_band())
     pages["about/index.html"] = page(cfg, files, title=f"About {cfg['name']}", desc=f"What {cfg['name']} is and how its answers are checked.", path="/about/", data={"type": "info"},
                                      body=f"""<div class="prose"><h1>About {esc(cfg['name'])}</h1><p>{esc(cfg['tagline'])}</p>
@@ -277,7 +303,8 @@ def build(root: Path = ROOT, out: Path | None = None) -> dict:
 <p>Answers are estimates for information only. They are not financial advice, and they can't know your full situation.</p></div>""")
     pages["privacy/index.html"] = page(cfg, files, title=f"Privacy | {cfg['name']}", desc="Nothing you type leaves your device.", path="/privacy/", data={"type": "info"},
                                        body=f"""<div class="prose"><h1>Privacy</h1><p>Every calculation runs in your browser. Nothing you type is sent to us or anyone else, and there are no accounts.</p>
-<p>When you press Share, your numbers go into the link itself, so anyone you send it to sees them. Your debt names are included too; leave them generic if you'd rather.</p>
+<p>Your numbers are kept in the page's address, after the # sign, so they're still there if you refresh or bookmark it. Browsers never send that part of an address to a website, but it does stay in your browser's history. On a shared computer, press Reset when you finish, or use a private window.</p>
+<p>When you press Share, the link holds your numbers, so anyone you send it to sees them. Your debt names are included too; leave them generic if you'd rather.</p>
 {"<p>We count page visits with Cloudflare Web Analytics, which uses no cookies and doesn't track you across sites.</p>" if cfg.get("cloudflare_analytics_token") else "<p>There are no cookies and no tracking.</p>"}</div>""")
     pages["404.html"] = page(cfg, files, title=f"Page not found | {cfg['name']}", desc="That page doesn't exist.", path="/404", data={"type": "info"},
                              body=f'<h1>That page doesn\'t exist.</h1><p class="sub">Try one of these.</p>{cards(calcs)}')
@@ -298,6 +325,7 @@ def build(root: Path = ROOT, out: Path | None = None) -> dict:
         f = out / p
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(h, encoding="utf-8")
+    shutil.copy(root / "og.png", out / "og.png")
     (out / "favicon.svg").write_text(FAVICON, encoding="utf-8")
     (out / "_headers").write_text(headers(cfg), encoding="utf-8")
     (out / "_redirects").write_text("/finance/* /:splat 301\n", encoding="utf-8")   # addresses from the first version

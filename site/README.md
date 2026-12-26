@@ -3,7 +3,8 @@
 Free money calculators with the maths shown: 13 calculators in four groups (pay off
 debt, save and invest, home and loans, income and budget). Each has sliders, a live
 chart, a year-by-year table with CSV download, and a Share button whose link reopens
-with the visitor's numbers. Nothing anyone types leaves their device.
+with the visitor's numbers. Nothing anyone types is sent to a server: the numbers are kept
+after the `#` in the address, the part browsers never send.
 
 The calculators are also the bio link for the videos: point each bio at the page your
 videos use most, for example `/credit-card-payoff/` or `/debt-payoff-planner/`.
@@ -15,7 +16,8 @@ Addresses from the first version (`/finance/...`) redirect to the new ones.
   formula, FAQ). Its maths is `MM.RUN[run]` in `src/calcs.js`.
 - `src/calcs.js`: the maths, pure functions with no page access (also runs in node).
 - `src/app.js`: page behaviour. Builds every result with DOM calls and `textContent`;
-  parses every input and URL value into a bounded number before any maths runs.
+  parses every input and link value into a bounded number before any maths runs, and says so
+  under the box when it had to change one. Accepts `$1,234.50`, `5k`, `1.2m` and `6,5`.
 - `src/style.css`: styles, in Hallmark's Almanac theme: slate paper, a pale printed
   sheet for results, figures in IBM Plex Mono, two rule weights and one deep magenta.
   Light and dark follow the device. Every colour and font is a token in `:root`; the
@@ -26,11 +28,18 @@ Addresses from the first version (`/finance/...`) redirect to the new ones.
   sloplint (github.com/kkrobea7-max/hallmark) at eight widths and Impeccable's detector
   (github.com/kkrobea7-max/impeccable) at four. `test_design_linters` runs it when both
   are installed and skips otherwise; `test_design_floor` holds the basics on every run.
+- `defaults.json`: each calculator's answer to the numbers it opens with, so the answer is in
+  the page for search engines, slow phones and visitors without JavaScript. `defaults.js`
+  writes it; run the command at the top of that file after changing the maths or a default.
+- `og.png`: the picture shown beside shared links. `og.html` is its source.
 - `build.py`: builds `dist/` with the Python standard library. JS and CSS ship as
   content-hashed files under `/assets/` (cached for a year), and `_headers` sets a
-  strict Content-Security-Policy (no inline code, no third parties), HSTS,
+  strict Content-Security-Policy (no inline code, no third parties, Trusted Types), HSTS,
   Permissions-Policy and frame blocking. The build fails on a bad catalog entry or a
   page over 60 KB.
+- `oracle.py`: every calculator written a second time, separately, in 40-digit decimals. The
+  tests give both versions the same 150 random inputs per calculator, across everything each
+  field accepts, and compare the answers to the cent. Keep it independent of `calcs.js`.
 - `vectors.json` and `test_site.py`: known answers (a $320,000 mortgage at 6.5% is
   $2,022.62 a month; $30,000 at 7% for 5 years is $594.04), the video pipeline's maths
   agreeing with the site's, debt-planner properties (avalanche never costs more

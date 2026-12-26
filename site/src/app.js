@@ -1,6 +1,6 @@
 // My Money Maths page behaviour. Builds every result with DOM calls and textContent only:
 // no innerHTML, no eval, no inline styles (the site's CSP forbids them). Inputs come from
-// the page's own form or the URL and are parsed to bounded numbers before any maths runs.
+// the page's own form or the address and are parsed to bounded numbers before any maths runs.
 (function () {
   'use strict';
   var dataEl = document.getElementById('page');
@@ -20,40 +20,86 @@
   var F = P.fields, form = $('calc');
 
   // ---------------------------------------------------------------- parsing (the only way values enter)
-  var num = function (raw, f) {
-    var x = parseFloat(String(raw).replace(/[,$%\s]/g, ''));
-    if (!isFinite(x)) x = 0;
-    var cap = f.cap != null ? f.cap : f.hi * 100;
-    return Math.min(Math.max(x, 0), cap);
+  // Returns {x, why}: a number inside the field's limits, and what was wrong if it had to be changed.
+  // x is null when the text isn't a number at all. Accepts $, %, spaces, 1,234.50, 6,5 and 5k or 1.2m.
+  var parse = function (raw, f) {
+    var t = String(raw == null ? '' : raw).replace(/[$%\s]/g, '').replace(/^\u2212/, '-').toLowerCase();
+    if (t === '') return { x: Math.max(0, f.min || 0), why: '' };
+    var m = /^([+-]?)(\d[\d,]*\.?\d*|\.\d+)([km]?)$/.exec(t);
+    if (!m) return { x: null, why: 'Enter a number, like ' + pretty(f.d == null ? 100 : f.d, f) + '.' };
+    var d = /^\d+,\d{1,2}$/.test(m[2]) ? m[2].replace(',', '.') : m[2].replace(/,/g, '');   // 6,5 is six and a half
+    var x = parseFloat(d) * (m[3] === 'k' ? 1e3 : m[3] === 'm' ? 1e6 : 1) * (m[1] === '-' ? -1 : 1), lo = f.min || 0;
+    if (x < lo) return { x: lo, why: 'The lowest this takes is ' + pretty(lo, f) + ', so that\'s what the answer uses.' };
+    if (x > f.cap) return { x: f.cap, why: 'The most this takes is ' + pretty(f.cap, f) + ', so that\'s what the answer uses.' };
+    return { x: x, why: '' };
   };
+  // How a number is written back into its box: thousands separators for money, plain otherwise.
+  var show = function (x, f) { return f.unit === '$' ? Number(x).toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(x); };
+  var pretty = function (x, f) { return (f.unit === '$' ? '$' : '') + show(x, f) + (f.unit === '%' ? '%' : ''); };
+  var DEBT = { bal: { unit: '$', cap: 1e7 }, apr: { unit: '%', cap: 500, d: 20 }, min: { unit: '$', cap: 1e6 } };
+  // Mark a box as wrong (or right again) and say why underneath it.
+  function flag(input, why) {
+    var id = input.id + '-err', e = $(id);
+    if (!why) { input.removeAttribute('aria-invalid'); input.removeAttribute('aria-describedby'); if (e) e.remove(); return; }
+    if (!e) { e = h('p', 'err'); e.id = id; (input.closest('.fld, .dcell') || input.parentNode).appendChild(e); }
+    if (e.textContent !== why) e.textContent = why;
+    input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', id);
+  }
+  var good = {};   // the last usable number in each box, so a typo doesn't wreck the answer
+  function readBox(input, f) {
+    var p = parse(input.value, f);
+    flag(input, p.why);
+    if (p.x !== null) good[input.id] = p.x;
+    return p.x !== null ? p.x : good[input.id] != null ? good[input.id] : Math.max(0, f.min || 0);
+  }
   var optOk = function (f, val) { return f.opts.some(function (o) { return o[0] === val; }); };
   var cleanName = function (t, k) { t = String(t || '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 30); return t || 'Debt ' + (k + 1); };
 
   // ---------------------------------------------------------------- debts editor
   var debtBox = $('debt-rows');
   var debtField = F.filter(function (f) { return f.kind === 'debts'; })[0];
+  var debtId = 0;
   function debtRow(d) {
+    debtId++;
     var tr = h('div', 'drow'), cells = [['name', 'Name', 'text', d[0]], ['bal', 'Balance ($)', 'text', d[1]], ['apr', 'Rate (%)', 'text', d[2]], ['min', 'Minimum ($)', 'text', d[3]]];
     cells.forEach(function (c) {
       var lab = h('label', 'dcell'); lab.appendChild(h('span', null, c[1]));
-      var inp = h('input'); inp.type = 'text'; inp.value = c[3]; inp.dataset.f = c[0]; inp.maxLength = c[0] === 'name' ? 30 : 12;
-      if (c[0] !== 'name') inp.inputMode = 'decimal';
+      var inp = h('input'); inp.type = 'text'; inp.id = 'debt-' + debtId + '-' + c[0]; inp.value = c[0] === 'name' || c[3] === '' ? c[3] : show(c[3], DEBT[c[0]]); inp.dataset.f = c[0]; inp.maxLength = c[0] === 'name' ? 30 : 14; inp.autocomplete = 'off';
+      if (c[0] !== 'name') {
+        inp.inputMode = 'decimal';
+        inp.addEventListener('blur', function () { var p = parse(inp.value, DEBT[c[0]]); if (p.x !== null && !p.why && inp.value.trim()) inp.value = show(p.x, DEBT[c[0]]); });
+      }
       lab.appendChild(inp); tr.appendChild(lab);
     });
     var del = h('button', 'ghost del', 'Remove'); del.type = 'button';
-    del.addEventListener('click', function () { if (debtBox.children.length > 1) { tr.remove(); update(); } });
+    del.addEventListener('click', function () {
+      if (debtBox.children.length < 2) return;
+      var next = tr.nextElementSibling || tr.previousElementSibling;
+      tr.remove(); rowsChanged(); edited(); next.querySelector('.del').focus();
+    });
     tr.appendChild(del);
     return tr;
   }
-  function setDebts(list) { clear(debtBox); list.slice(0, 12).forEach(function (d) { debtBox.appendChild(debtRow(d)); }); }
+  // Name each Remove button after its debt, and switch off what can't be used.
+  function rowsChanged() {
+    var rows = debtBox.children;
+    Array.prototype.forEach.call(rows, function (tr, k) {
+      var del = tr.querySelector('.del');
+      del.disabled = rows.length < 2;
+      del.setAttribute('aria-label', 'Remove ' + cleanName(tr.querySelector('[data-f=name]').value, k));
+    });
+    $('add-debt').disabled = rows.length >= 12;
+  }
+  function setDebts(list) { clear(debtBox); list.slice(0, 12).forEach(function (d) { debtBox.appendChild(debtRow(d)); }); rowsChanged(); }
   function readDebts() {
     return Array.prototype.map.call(debtBox.children, function (tr, k) {
-      var g = function (n) { return tr.querySelector('[data-f=' + n + ']').value; };
-      return { name: cleanName(g('name'), k), balance: num(g('bal'), { hi: 1e5 }), rate: num(g('apr'), { hi: 1, cap: 100 }), min: num(g('min'), { hi: 1e4 }) };
+      var g = function (n) { return tr.querySelector('[data-f=' + n + ']'); };
+      return { name: cleanName(g('name').value, k), balance: readBox(g('bal'), DEBT.bal), rate: readBox(g('apr'), DEBT.apr), min: readBox(g('min'), DEBT.min) };
     });
   }
   if (debtBox) {
-    $('add-debt').addEventListener('click', function () { if (debtBox.children.length < 12) { debtBox.appendChild(debtRow(['', '', '', ''])); debtBox.lastChild.querySelector('input').focus(); } });
+    $('add-debt').addEventListener('click', function () { if (debtBox.children.length < 12) { debtBox.appendChild(debtRow(['', '', '', ''])); rowsChanged(); debtBox.lastChild.querySelector('input').focus(); } });
+    debtBox.addEventListener('input', rowsChanged);
   }
 
   // ---------------------------------------------------------------- read / write the form
@@ -62,44 +108,65 @@
     F.forEach(function (f) {
       if (f.kind === 'debts') v.debts = readDebts();
       else if (f.kind === 'select') { var x = $('i-' + f.k).value; v[f.k] = /^\d+(\.\d+)?$/.test(x) ? Number(x) : x; }
-      else v[f.k] = num($('i-' + f.k).value, f);
+      else v[f.k] = readBox($('i-' + f.k), f);
     });
     return v;
   }
   function setField(f, val) {
     if (f.kind === 'debts') return setDebts(val);
-    $('i-' + f.k).value = String(val);
+    if (f.kind === 'select') { $('i-' + f.k).value = String(val); return; }
+    $('i-' + f.k).value = show(val, f);
     var r = $('r-' + f.k); if (r) r.value = String(val);
   }
-  function fromURL() {
-    var q = new URLSearchParams(location.search);
+  // A field with `alt` changes its slider when a select changes (salary or hourly rate).
+  function tune() {
+    F.forEach(function (f) {
+      if (!f.alt) return;
+      var on = $('i-' + f.alt.field).value === f.alt.value, r = $('r-' + f.k), x = r.value;
+      r.max = String(on ? f.alt.hi : f.hi); r.step = String(on ? f.alt.step : f.step); r.value = x;
+    });
+  }
+
+  // The visitor's numbers live after the # in the address. Browsers never send that part to
+  // a server, not on reload and not as a referrer, so "nothing leaves your device" stays true.
+  // Older links used ?; they still open, and are rewritten straight away.
+  function fromURL(raw) {
+    var q = new URLSearchParams(raw), any = false;
     F.forEach(function (f) {
       if (f.kind === 'debts') {
         var d = q.get('d'); if (!d) return;
-        var list = d.split('|').slice(0, 12).map(function (part, k) {
+        var one = function (t, spec) { var p = parse(t, spec); return p.x === null ? 0 : p.x; };
+        setDebts(d.split('|').slice(0, 12).map(function (part, k) {
           var a = part.split('~');
-          return [cleanName(a[0], k), num(a[1], { hi: 1e5 }), num(a[2], { hi: 1, cap: 100 }), num(a[3], { hi: 1e4 })];
-        });
-        if (list.length) setDebts(list);
+          return [cleanName(a[0], k), one(a[1], DEBT.bal), one(a[2], DEBT.apr), one(a[3], DEBT.min)];
+        }));
+        any = true;
       } else if (q.has(f.k)) {
-        var raw = q.get(f.k);
-        if (f.kind === 'select') { if (optOk(f, raw)) setField(f, raw); }
-        else setField(f, num(raw, f));
+        var val = q.get(f.k);
+        if (f.kind === 'select') { if (optOk(f, val)) { setField(f, val); any = true; } }
+        else { var p = parse(val, f); if (val !== '' && p.x !== null) { setField(f, p.x); any = true; } }   // nonsense keeps the default
       }
     });
+    tune();
+    F.forEach(function (f) {
+      if (f.alt && q.get(f.alt.field) === f.alt.value && !q.has(f.k)) setField(f, f.alt.d);
+      else if (f.kind === 'num') $('r-' + f.k).value = String(parse($('i-' + f.k).value, f).x);
+    });
+    return any;
+  }
+  // Every field goes in, defaults too, so a link keeps its answer if a default changes later.
+  function toURL(v) {
+    var q = new URLSearchParams();
+    F.forEach(function (f) {
+      if (f.kind === 'debts') q.set('d', v.debts.map(function (d) { return [d.name.replace(/[~|]/g, ' '), d.balance, d.rate, d.min].join('~'); }).join('|'));
+      else q.set(f.k, String(v[f.k]));
+    });
+    return location.pathname + '#' + q.toString();
   }
   var urlTimer;
-  function toURL(v) {
+  function saveURL(v) {
     clearTimeout(urlTimer);
-    urlTimer = setTimeout(function () {
-      var q = new URLSearchParams();
-      F.forEach(function (f) {
-        if (f.kind === 'debts') q.set('d', v.debts.map(function (d) { return [d.name.replace(/[~|]/g, ' '), d.balance, d.rate, d.min].join('~'); }).join('|'));
-        else if (String(v[f.k]) !== String(f.d)) q.set(f.k, String(v[f.k]));
-      });
-      var qs = q.toString();
-      history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
-    }, 250);
+    urlTimer = setTimeout(function () { history.replaceState(null, '', toURL(v)); }, 250);
   }
 
   // ---------------------------------------------------------------- results
@@ -194,35 +261,62 @@
     document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
   });
 
-  var lastShare = '';
+  var lastShare = '', now = null;
   function update() {
     var v = read(), o = MM.RUN[P.run](v);
+    now = v;
     $('lead').textContent = o.lead; $('big').textContent = o.big; $('big').className = 'big' + (o.tone ? ' t-' + o.tone : '');
     $('sub').textContent = o.sub || ''; $('note').textContent = o.note || ''; $('note').hidden = !o.note;
+    $('peek-lead').textContent = o.lead; $('peek-big').textContent = o.big;
     bars(o.rows); chart(o.chart); table(o.table);
-    lastShare = o.share || ''; toURL(v);
+    lastShare = o.share || '';
   }
+  // A change made by the visitor: new answer, and remember the numbers in the address.
+  function edited() { update(); saveURL(now); }
 
   F.forEach(function (f) {
     if (f.kind !== 'num') return;
     var box = $('i-' + f.k), r = $('r-' + f.k);
-    if (r) r.addEventListener('input', function () { box.value = r.value; update(); });
-    box.addEventListener('input', function () { if (r) r.value = String(num(box.value, f)); });
-    box.addEventListener('blur', function () { var x = num(box.value, f); box.value = String(x); if (r) r.value = String(x); });
+    // the slider's own event goes on to the form, which updates the answer once
+    r.addEventListener('input', function () { box.value = show(r.value, f); });
+    box.addEventListener('input', function () { var p = parse(box.value, f); if (p.x !== null) r.value = String(p.x); });
+    // tidy a good number when leaving the box; leave a bad one there, next to its message
+    box.addEventListener('blur', function () { var p = parse(box.value, f); if (p.x !== null && !p.why) box.value = show(p.x, f); });
+    if (f.alt) $('i-' + f.alt.field).addEventListener('change', function () {
+      // same pay, said the other way: $60,000 a year becomes $28.85 an hour, not $60,000 an hour
+      var hrs = now.hours * now.weeks, hourly = this.value === f.alt.value;
+      if (hourly === (now[f.alt.field] === f.alt.value)) return;
+      tune(); setField(f, Math.round(now[f.k] * (hourly ? 1 / hrs : hrs) * 100) / 100);
+    });
   });
-  form.addEventListener('input', update);
-  form.addEventListener('change', update);
-  form.addEventListener('submit', function (e) { e.preventDefault(); update(); });
-  $('reset').addEventListener('click', function () { F.forEach(function (f) { setField(f, f.d); }); update(); });
+  form.addEventListener('input', function (e) { if (e.target.tagName !== 'SELECT') edited(); });
+  form.addEventListener('change', function (e) { if (e.target.tagName === 'SELECT') edited(); });
+  form.addEventListener('submit', function (e) { e.preventDefault(); edited(); if (document.activeElement) document.activeElement.blur(); });
+  $('reset').addEventListener('click', function () {
+    F.forEach(function (f) { setField(f, f.d); }); tune(); clearTimeout(urlTimer);
+    F.forEach(function (f) { if (f.kind === 'num') $('r-' + f.k).value = String(f.d); });
+    update(); history.replaceState(null, '', location.pathname);
+  });
   $('share').addEventListener('click', function () {
-    var link = location.href, msg = $('msg');
+    var link = location.origin + toURL(now), msg = $('msg');
     var done = function (t) { msg.textContent = t; setTimeout(function () { msg.textContent = ''; }, 4000); };
     if (navigator.share) { navigator.share({ title: document.title, text: lastShare, url: link }).catch(function () {}); return; }
     if (navigator.clipboard) navigator.clipboard.writeText(lastShare + ' ' + link).then(function () { done('Link copied. It opens with your numbers.'); }, function () { done(link); });
     else done(link);
   });
 
+  // On a phone the answer sits below the inputs: keep it in view in a bar until it's on screen.
+  var peek = $('peek'), result = document.querySelector('.result');
+  peek.addEventListener('click', function () { result.scrollIntoView({ block: 'start' }); $('big').focus({ preventScroll: true }); });
+  if ('IntersectionObserver' in window) new IntersectionObserver(function (es) {
+    var e = es[es.length - 1]; peek.hidden = e.isIntersecting || e.boundingClientRect.top < 0;
+  }, { rootMargin: '0px 0px -120px 0px' }).observe(result);
+
   if (debtBox) setDebts(debtField.d);
-  fromURL();
+  var old = location.search.length > 1, given = old ? location.search : location.hash.slice(1);
+  if (given.indexOf('=') > 0) fromURL(given);
   update();
+  if (old) history.replaceState(null, '', toURL(now));
+  // a second shared link opened in the same tab only changes the part after the #
+  window.addEventListener('hashchange', function () { var t = location.hash.slice(1); if (t.indexOf('=') > 0 && fromURL(t)) update(); });
 })();

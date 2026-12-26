@@ -224,7 +224,8 @@
     "withdrawal": 4,
     "saved": 50000,
     "monthly": 1000,
-    "rate": 7
+    "rate": 7,
+    "inflation": 0
    },
    "out": {
     "need": 1000000,
@@ -326,6 +327,46 @@
    "out": {
     "value": 243994
    }
+  },
+  {
+   "run": "retire",
+   "in": {
+    "spending": 40000,
+    "withdrawal": 4,
+    "saved": 50000,
+    "monthly": 1000,
+    "rate": 7,
+    "inflation": 3
+   },
+   "out": {
+    "need": 1000000,
+    "months": 466
+   }
+  },
+  {
+   "run": "payoff",
+   "in": {
+    "balance": 5000,
+    "apr": 22,
+    "payment": 90,
+    "extra": 100
+   },
+   "out": {
+    "months": null,
+    "withExtra": 37
+   }
+  },
+  {
+   "run": "cagr",
+   "in": {
+    "start": 1000,
+    "end": 0,
+    "years": 3
+   },
+   "out": {
+    "total": -100,
+    "annual": -100
+   }
   }
  ],
  "debts": [
@@ -353,6 +394,32 @@
    "snowball": {
     "months": 27,
     "interest": 3030.69
+   }
+  },
+  {
+   "note": "the total rises at first, yet the plan does finish: it used to say Never",
+   "debts": [
+    {
+     "name": "Mortgage",
+     "balance": 100000,
+     "rate": 5,
+     "min": 400
+    },
+    {
+     "name": "Card",
+     "balance": 1000,
+     "rate": 30,
+     "min": 25
+    }
+   ],
+   "extra": 25,
+   "avalanche": {
+    "months": 670,
+    "interest": 200224.04
+   },
+   "snowball": {
+    "months": 670,
+    "interest": 200224.04
    }
   }
  ]
